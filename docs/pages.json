@@ -1,0 +1,95 @@
+{
+  "pages": [
+    {
+      "id": "Home",
+      "icon": "🏠",
+      "file": "player/Home.md",
+      "translations": {
+        "en": "Home",
+        "ru": "Главная",
+        "zh-CN": "主页",
+        "fr": "Accueil",
+        "es": "Inicio",
+        "de": "Startseite"
+      }
+    },
+    {
+      "id": "Commands",
+      "icon": "🎮",
+      "file": "player/Commands.md",
+      "translations": {
+        "en": "Commands",
+        "ru": "Команды",
+        "zh-CN": "命令",
+        "fr": "Commandes",
+        "es": "Comandos",
+        "de": "Befehle"
+      }
+    },
+    {
+      "id": "Selectors",
+      "icon": "🎯",
+      "file": "player/Selectors.md",
+      "translations": {
+        "en": "Selectors",
+        "ru": "Селекторы",
+        "zh-CN": "选择器",
+        "fr": "Sélecteurs",
+        "es": "Selectores",
+        "de": "Selektoren"
+      }
+    },
+    {
+      "id": "Combat",
+      "icon": "⚔️",
+      "file": "player/Combat.md",
+      "translations": {
+        "en": "Combat",
+        "ru": "Бой",
+        "zh-CN": "战斗",
+        "fr": "Combat",
+        "es": "Combate",
+        "de": "Kampf"
+      }
+    },
+    {
+      "id": "Movement",
+      "icon": "🧭",
+      "file": "player/Movement.md",
+      "translations": {
+        "en": "Movement",
+        "ru": "Движение",
+        "zh-CN": "移动",
+        "fr": "Déplacement",
+        "es": "Movimiento",
+        "de": "Bewegung"
+      }
+    },
+    {
+      "id": "Inventory",
+      "icon": "🎒",
+      "file": "player/Inventory.md",
+      "translations": {
+        "en": "Inventory",
+        "ru": "Инвентарь",
+        "zh-CN": "物品栏",
+        "fr": "Inventaire",
+        "es": "Inventario",
+        "de": "Inventar"
+      }
+    },
+    {
+      "id": "FAQ",
+      "icon": "❓",
+      "file": "player/FAQ.md",
+      "translations": {
+        "en": "FAQ",
+        "ru": "FAQ",
+        "zh-CN": "FAQ",
+        "fr": "FAQ",
+        "es": "FAQ",
+        "de": "FAQ"
+      }
+    }
+  ]
+}

@@ -84,7 +84,7 @@ give SpearBot minecraft:diamond_spear
 
 Other mods can control bots through `CbotApi` (`ru.stepan1411.cbots.api`). Actions run
 immediately in the calling thread; helpers such as `attackWithSlot` switch the slot, refresh item
-attribute modifiers and attack in one call. See [docs/api](docs/api/README.md) for the full
+attribute modifiers and attack in one call. See [docs/dev](docs/dev/README.md) for the full
 reference.
 
 ## Requirements

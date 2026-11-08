@@ -1,0 +1,108 @@
+{
+  "pages": [
+    {
+      "id": "Home",
+      "icon": "рџЏ ",
+      "file": "dev/README.md",
+      "translations": {
+        "en": "Home",
+        "ru": "Р“Р»Р°РІРЅР°СЏ",
+        "zh-CN": "дё»йЎµ",
+        "fr": "Accueil",
+        "es": "Inicio",
+        "de": "Startseite"
+      }
+    },
+    {
+      "id": "LookupLifecycle",
+      "icon": "рџ”Ќ",
+      "file": "dev/lookup-and-lifecycle.md",
+      "translations": {
+        "en": "Lookup & Lifecycle",
+        "ru": "РџРѕРёСЃРє Рё Р¶РёР·РЅРµРЅРЅС‹Р№ С†РёРєР»",
+        "zh-CN": "жџҐж‰ѕдёЋз”џе‘Ѕе‘Ёжњџ",
+        "fr": "Recherche et cycle de vie",
+        "es": "BГєsqueda y ciclo de vida",
+        "de": "Suche & Lebenszyklus"
+      }
+    },
+    {
+      "id": "Actions",
+      "icon": "вљ”пёЏ",
+      "file": "dev/actions.md",
+      "translations": {
+        "en": "Immediate Actions",
+        "ru": "РќРµРјРµРґР»РµРЅРЅС‹Рµ РґРµР№СЃС‚РІРёСЏ",
+        "zh-CN": "еЌіж—¶еЉЁдЅњ",
+        "fr": "Actions immГ©diates",
+        "es": "Acciones inmediatas",
+        "de": "Sofortige Aktionen"
+      }
+    },
+    {
+      "id": "Movement",
+      "icon": "рџ§­",
+      "file": "dev/movement.md",
+      "translations": {
+        "en": "Movement & Rotation",
+        "ru": "Р”РІРёР¶РµРЅРёРµ Рё РїРѕРІРѕСЂРѕС‚",
+        "zh-CN": "з§»еЉЁдёЋж—‹иЅ¬",
+        "fr": "DГ©placement et rotation",
+        "es": "Movimiento y rotaciГіn",
+        "de": "Bewegung & Drehung"
+      }
+    },
+    {
+      "id": "Modes",
+      "icon": "рџ”Ѓ",
+      "file": "dev/modes.md",
+      "translations": {
+        "en": "Repeating Modes",
+        "ru": "РџРѕРІС‚РѕСЂСЏСЋС‰РёРµСЃСЏ СЂРµР¶РёРјС‹",
+        "zh-CN": "й‡Ќе¤ЌжЁЎејЏ",
+        "fr": "Modes rГ©pГ©tГ©s",
+        "es": "Modos repetidos",
+        "de": "Wiederholungsmodi"
+      }
+    },
+    {
+      "id": "InventoryAttributes",
+      "icon": "рџЋ’",
+      "file": "dev/inventory-and-attributes.md",
+      "translations": {
+        "en": "Inventory & Attributes",
+        "ru": "РРЅРІРµРЅС‚Р°СЂСЊ Рё Р°С‚СЂРёР±СѓС‚С‹",
+        "zh-CN": "з‰©е“Ѓж ЏдёЋе±ћжЂ§",
+        "fr": "Inventaire et attributs",
+        "es": "Inventario y atributos",
+        "de": "Inventar & Attribute"
+      }
+    },
+    {
+      "id": "Examples",
+      "icon": "рџ’Ў",
+      "file": "dev/examples.md",
+      "translations": {
+        "en": "Examples",
+        "ru": "РџСЂРёРјРµСЂС‹",
+        "zh-CN": "з¤єдѕ‹",
+        "fr": "Exemples",
+        "es": "Ejemplos",
+        "de": "Beispiele"
+      }
+    },
+    {
+      "id": "Notes",
+      "icon": "вљ пёЏ",
+      "file": "dev/notes.md",
+      "translations": {
+        "en": "Notes & Limitations",
+        "ru": "Р—Р°РјРµС‚РєРё Рё РѕРіСЂР°РЅРёС‡РµРЅРёСЏ",
+        "zh-CN": "иЇґжЋдёЋй™ђе€¶",
+        "fr": "Notes et limitations",
+        "es": "Notas y limitaciones",
+        "de": "Hinweise & EinschrГ¤nkungen"
+      }
+    }
+  ]
+}
