@@ -1,0 +1,8 @@
+/.gradle
+/26.3
+/build/classes
+/build/loom-cache
+/build/reports
+/build/resources
+/build/tmp
+/run

@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "cbots",
+  "version": "${version}",
+  "name": "CBots",
+  "description": "",
+  "authors": [],
+  "contact": {},
+  "license": "All-Rights-Reserved",
+  "icon": "assets/cbots/icon.png",
+  "environment": "server",
+  "entrypoints": {
+    "fabric-datagen": [
+      "ru.stepan1411.cbots.client.CbotsDataGenerator"
+    ],
+    "main": [
+      "ru.stepan1411.cbots.Cbots"
+    ]
+  },
+  "mixins": [
+    "cbots.mixins.json",
+    {
+      "config": "cbots.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "fabric-api": "*",
+    "minecraft": "${minecraft_version}"
+  }
+}
