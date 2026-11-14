@@ -10,6 +10,7 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.commands.CommandBuildContext;
@@ -18,8 +19,10 @@ import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
+import ru.stepan1411.cbots.Cbots;
 import ru.stepan1411.cbots.bot.BotManager;
 import ru.stepan1411.cbots.bot.CbotPlayer;
+import ru.stepan1411.cbots.bot.SkinFetcher;
 import ru.stepan1411.cbots.bot.CbotPlayer.ActionMode;
 import ru.stepan1411.cbots.bot.CbotPlayer.WalkDirection;
 
@@ -64,7 +67,9 @@ public final class CbotCommand {
                         .requires(Commands.<CommandSourceStack>hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .then(Commands.literal("spawn")
                                 .then(Commands.argument("name", StringArgumentType.word())
-                                        .executes(CbotCommand::spawn)))
+                                        .executes(CbotCommand::spawn)
+                                        .then(Commands.argument("count", IntegerArgumentType.integer(1, 100))
+                                                .executes(CbotCommand::spawnMany))))
                         .then(withBotTargets(Commands.literal("remove"),
                                 (node, target) -> node.executes(context -> remove(context, target))))
                         .then(withBotTargets(Commands.literal("attack"), (node, target) -> {
@@ -196,7 +201,68 @@ public final class CbotCommand {
         } catch (IllegalArgumentException | IllegalStateException exception) {
             source.sendFailure(Component.literal(exception.getMessage()));
             return 0;
+        } catch (RuntimeException exception) {
+            Cbots.LOGGER.error("Failed to spawn bot {}", name, exception);
+            source.sendFailure(Component.literal("Failed to spawn bot: " + exception));
+            return 0;
         }
+    }
+
+    /**
+     * Spawns a numbered series: {@code /cbot spawn bot_ 10} creates {@code bot_1} ... {@code bot_10}.
+     * A name that already exists (or is too long) is reported, but does not stop the rest of the
+     * series from spawning.
+     */
+    private static int spawnMany(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
+        String prefix = StringArgumentType.getString(context, "name");
+        int count = IntegerArgumentType.getInteger(context, "count");
+        Vec3 position = source.getPosition();
+        Vec2 rotation = source.getRotation();
+
+        List<String> names = new ArrayList<>(count);
+        for (int index = 1; index <= count; index++) {
+            names.add(prefix + index);
+        }
+
+        // Fetch all skins in parallel first; otherwise every bot would block the server thread
+        // for its own Mojang lookup.
+        SkinFetcher.prefetch(names);
+
+        int spawned = 0;
+        String firstError = null;
+
+        for (String name : names) {
+            try {
+                BotManager.spawn(
+                        source.getLevel(),
+                        position.x, position.y, position.z,
+                        rotation.x, rotation.y,
+                        name
+                );
+                spawned++;
+            } catch (IllegalArgumentException | IllegalStateException exception) {
+                if (firstError == null) {
+                    firstError = name + ": " + exception.getMessage();
+                }
+            } catch (RuntimeException exception) {
+                Cbots.LOGGER.error("Failed to spawn bot {}", name, exception);
+                if (firstError == null) {
+                    firstError = name + ": " + exception;
+                }
+            }
+        }
+
+        int result = spawned;
+        if (spawned > 0) {
+            source.sendSuccess(() -> Component.literal("Spawned " + result + " of " + count
+                    + " bot(s): " + prefix + "1 ... " + prefix + count + "."), true);
+        }
+        if (firstError != null) {
+            String error = firstError;
+            source.sendFailure(Component.literal("Spawn failed for " + error));
+        }
+        return spawned;
     }
 
     private static int remove(CommandContext<CommandSourceStack> context, BotTarget target)

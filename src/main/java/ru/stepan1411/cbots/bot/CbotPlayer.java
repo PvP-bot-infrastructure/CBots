@@ -22,6 +22,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.MaceItem;
 import net.minecraft.world.item.component.PiercingWeapon;
 import net.minecraft.world.item.component.SwingAnimation;
+import net.minecraft.world.item.component.UseEffects;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
@@ -153,18 +154,27 @@ public final class CbotPlayer extends ServerPlayer {
             }
         }
 
+        // A real client applies the "using an item" movement penalty in LocalPlayer#aiStep,
+        // before the input is sent to the server. The multiplier and the sprint permission come
+        // from the item's USE_EFFECTS component: shields/food/bows slow the player down and
+        // prevent sprinting, while kinetic weapons (spears) allow both.
+        UseEffects useEffects = this.isUsingItem()
+                ? this.getUseItem().getOrDefault(DataComponents.USE_EFFECTS, UseEffects.DEFAULT)
+                : null;
+
+        if (useEffects != null && !this.isPassenger()) {
+            forward *= useEffects.speedMultiplier();
+            strafe *= useEffects.speedMultiplier();
+        }
+
         this.zza = forward;
         this.xxa = strafe;
         this.yya = 0.0F;
         this.setJumping(jumping);
 
-        // Vanilla allows moving fast while charging a kinetic weapon (spear). Without this,
-        // the bot would stop sprinting as soon as use starts and could not build kinetic damage.
-        boolean usingKineticWeapon = this.isUsingItem()
-                && this.getUseItem().has(DataComponents.KINETIC_WEAPON);
         this.setSprinting(this.sprint
                 && (forward != 0.0F || strafe != 0.0F)
-                && (!this.isUsingItem() || usingKineticWeapon));
+                && (useEffects == null || useEffects.canSprint()));
 
         // Attack and use are independent of movement and never rotate the bot.
         this.tickAttack();

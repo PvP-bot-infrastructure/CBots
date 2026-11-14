@@ -1,6 +1,9 @@
 package ru.stepan1411.cbots.bot;
 
+import com.google.common.collect.LinkedHashMultimap;
 import com.mojang.authlib.GameProfile;
+import com.mojang.authlib.properties.Property;
+import com.mojang.authlib.properties.PropertyMap;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -56,6 +59,19 @@ public final class BotManager {
         }
 
         GameProfile profile = UUIDUtil.createOfflineProfile(name);
+
+        // The skin must be present in the first player-info packet: clients cache their skin
+        // lookup per player and never refresh it afterwards. The profile from createOfflineProfile
+        // has an immutable property map, so a new profile with a mutable one is built instead.
+        var skin = SkinFetcher.resolve(name);
+        if (skin != null) {
+            // PropertyMap copies its argument into an immutable multimap, so all properties have
+            // to be present before the profile is created.
+            var properties = LinkedHashMultimap.<String, Property>create();
+            properties.put("textures", skin);
+            profile = new GameProfile(profile.id(), profile.name(), new PropertyMap(properties));
+        }
+
         CbotPlayer bot = new CbotPlayer(server, level, profile);
         bot.absSnapTo(x, y, z, yaw, pitch);
 
@@ -77,7 +93,7 @@ public final class BotManager {
         level.getChunkSource().move(bot);
 
         BOTS.put(key, bot);
-        Cbots.LOGGER.info("Spawned bot {} at ({}, {}, {})", name, x, y, z);
+        Cbots.LOGGER.info("Spawned bot {} at ({}, {}, {}) with skin={}", name, x, y, z, skin != null);
         return bot;
     }
 

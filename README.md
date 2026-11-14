@@ -8,8 +8,15 @@ No client mod required; commands require permission level 2.
 ## Commands
 
 ```text
-/cbot spawn <name>
+/cbot spawn <name> [count]
 /cbot remove <bot>
+```
+
+Without `count` a single bot with exactly that name is created. With `count`, a numbered
+series is spawned by appending `1`, `2`, ... to the name:
+
+```text
+/cbot spawn bot_ 10    -> bot_1, bot_2, ... bot_10
 ```
 
 `<bot>` accepts a bot name or a selector:
@@ -43,6 +50,22 @@ blocks and other usable items.
 
 `ticks` is the walk duration; without it the bot walks until `stop`. Sprint + `use constantly`
 while holding a spear enables kinetic spear damage.
+
+While a bot is using an item, its movement input and sprinting follow the item's `USE_EFFECTS`
+component, exactly like a real client. Shields, food, potions and bows slow the bot to 20% and
+stop sprinting; kinetic weapons (spears) keep full speed so they can build kinetic damage.
+
+### Skins
+
+A bot automatically uses the skin of the Minecraft account with the same name:
+
+```text
+/cbot spawn Dream
+```
+
+The skin is looked up once, when the bot spawns, so the first spawn of a name can take a moment
+while Mojang is contacted. The result is cached, and names that are not real Minecraft accounts
+keep the default skin.
 
 ### Other
 
@@ -78,6 +101,20 @@ give SpearBot minecraft:diamond_spear
 /cbot use SpearBot constantly
 /cbot walk SpearBot forward 100
 /cbot remove SpearBot
+```
+
+## Anonymous stats
+
+The mod sends a small anonymous heartbeat to `https://stats.stepan1411.site` every 30 seconds:
+server type (dedicated/singleplayer), online players, online bots and max players. An
+installation id stored in `config/cbots-stats-id.txt` is sent as well. No server name, address,
+player names or other identifying data is transmitted. On shutdown an `online=false` heartbeat
+removes the server from the site immediately.
+
+Stats can be disabled with the JVM flag:
+
+```text
+-Dcbots.stats.disabled=true
 ```
 
 ## API
