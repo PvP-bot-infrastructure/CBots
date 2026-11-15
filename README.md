@@ -63,9 +63,9 @@ A bot automatically uses the skin of the Minecraft account with the same name:
 /cbot spawn Dream
 ```
 
-The skin is looked up once, when the bot spawns, so the first spawn of a name can take a moment
-while Mojang is contacted. The result is cached, and names that are not real Minecraft accounts
-keep the default skin.
+The skin is looked up once, in the background, so the first spawn of a name may take a moment
+before the bot appears, but the server is never frozen while Mojang is contacted. The result is
+cached, and names that are not real Minecraft accounts keep the default skin.
 
 ### Other
 

@@ -17,6 +17,7 @@ import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import ru.stepan1411.cbots.Cbots;
@@ -188,7 +189,17 @@ public final class CbotCommand {
         String name = StringArgumentType.getString(context, "name");
         Vec3 position = source.getPosition();
         Vec2 rotation = source.getRotation();
+        MinecraftServer server = source.getServer();
 
+        // The Mojang lookup runs on a background thread. The server thread only adds the bot
+        // after the skin is cached, so spawning never freezes the tick loop.
+        SkinFetcher.resolveAsync(name).thenRun(() ->
+                executeOnServer(server, () -> spawnBot(source, position, rotation, name)));
+
+        return 1;
+    }
+
+    private static void spawnBot(CommandSourceStack source, Vec3 position, Vec2 rotation, String name) {
         try {
             CbotPlayer bot = BotManager.spawn(
                     source.getLevel(),
@@ -197,14 +208,11 @@ public final class CbotCommand {
                     name
             );
             source.sendSuccess(() -> Component.literal("Spawned bot " + bot.getBotName() + "."), true);
-            return 1;
         } catch (IllegalArgumentException | IllegalStateException exception) {
             source.sendFailure(Component.literal(exception.getMessage()));
-            return 0;
         } catch (RuntimeException exception) {
             Cbots.LOGGER.error("Failed to spawn bot {}", name, exception);
             source.sendFailure(Component.literal("Failed to spawn bot: " + exception));
-            return 0;
         }
     }
 
@@ -219,16 +227,25 @@ public final class CbotCommand {
         int count = IntegerArgumentType.getInteger(context, "count");
         Vec3 position = source.getPosition();
         Vec2 rotation = source.getRotation();
+        MinecraftServer server = source.getServer();
 
         List<String> names = new ArrayList<>(count);
         for (int index = 1; index <= count; index++) {
             names.add(prefix + index);
         }
 
-        // Fetch all skins in parallel first; otherwise every bot would block the server thread
-        // for its own Mojang lookup.
-        SkinFetcher.prefetch(names);
+        source.sendSuccess(() -> Component.literal("Spawning " + count + " bot(s)..."), false);
 
+        // All skins are fetched in parallel in the background, then the whole series is spawned
+        // in one server-thread task from the cache.
+        SkinFetcher.prefetchAsync(names).thenRun(() ->
+                executeOnServer(server, () -> spawnBotSeries(source, position, rotation, names)));
+
+        return count;
+    }
+
+    private static void spawnBotSeries(CommandSourceStack source, Vec3 position, Vec2 rotation,
+                                       List<String> names) {
         int spawned = 0;
         String firstError = null;
 
@@ -255,14 +272,21 @@ public final class CbotCommand {
 
         int result = spawned;
         if (spawned > 0) {
-            source.sendSuccess(() -> Component.literal("Spawned " + result + " of " + count
-                    + " bot(s): " + prefix + "1 ... " + prefix + count + "."), true);
+            source.sendSuccess(() -> Component.literal("Spawned " + result + " of " + names.size()
+                    + " bot(s)."), true);
         }
         if (firstError != null) {
             String error = firstError;
             source.sendFailure(Component.literal("Spawn failed for " + error));
         }
-        return spawned;
+    }
+
+    private static void executeOnServer(MinecraftServer server, Runnable task) {
+        try {
+            server.execute(task);
+        } catch (RuntimeException ignored) {
+            // The server is shutting down.
+        }
     }
 
     private static int remove(CommandContext<CommandSourceStack> context, BotTarget target)

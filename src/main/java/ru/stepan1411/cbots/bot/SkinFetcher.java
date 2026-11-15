@@ -40,15 +40,35 @@ public final class SkinFetcher {
     /** A failed lookup is not retried for five minutes, so offline servers do not lag on spawn. */
     private static final long FAILURE_CACHE_MILLIS = 5L * 60L * 1000L;
 
-    private static final HttpClient CLIENT = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(2))
-            .followRedirects(HttpClient.Redirect.NORMAL)
-            .build();
+    /**
+     * Created lazily and closed on server shutdown. Leaving a client alive would keep its
+     * non-daemon threads running and prevent the server JVM from exiting.
+     */
+    private static HttpClient client;
+
+    private static synchronized HttpClient client() {
+        if (client == null) {
+            client = HttpClient.newBuilder()
+                    .connectTimeout(Duration.ofSeconds(2))
+                    .followRedirects(HttpClient.Redirect.NORMAL)
+                    .build();
+        }
+        return client;
+    }
+
+    /** Releases the HTTP client's threads. A later lookup creates a fresh client. */
+    public static synchronized void close() {
+        HttpClient current = client;
+        client = null;
+        if (current != null) {
+            current.shutdownNow();
+        }
+    }
 
     private static final Map<String, Property> CACHE = new ConcurrentHashMap<>();
     private static final Map<String, Long> FAILURES = new ConcurrentHashMap<>();
 
-    /** Used by {@link #prefetch(Collection)} so a large batch does not do its HTTP calls serially. */
+    /** Used for background lookups; never do HTTP on the server thread. */
     private static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(8, runnable -> {
         Thread thread = new Thread(runnable, "cbots-skin-fetcher");
         thread.setDaemon(true);
@@ -79,23 +99,35 @@ public final class SkinFetcher {
     }
 
     /**
-     * Resolves several names in parallel. Used before spawning a numbered series so the whole
-     * batch waits for roughly one lookup instead of one lookup per bot.
+     * Starts a lookup off the server thread. The returned future completes with the skin or with
+     * {@code null} when the name is not a real account or the request failed. The result is cached,
+     * so the subsequent synchronous {@link #resolve(String)} is instant.
      */
-    public static void prefetch(Collection<String> names) {
-        List<CompletableFuture<Void>> lookups = new ArrayList<>();
+    public static CompletableFuture<Property> resolveAsync(String name) {
+        String key = key(name);
 
+        Property cached = CACHE.get(key);
+        if (cached != null) {
+            return CompletableFuture.completedFuture(cached);
+        }
+        if (isRecentlyFailed(key)) {
+            return CompletableFuture.completedFuture(null);
+        }
+
+        return CompletableFuture.supplyAsync(() -> {
+            Property fetched = fetch(name);
+            store(key, fetched);
+            return fetched;
+        }, EXECUTOR);
+    }
+
+    /** Resolves several names in parallel without blocking the caller. */
+    public static CompletableFuture<Void> prefetchAsync(Collection<String> names) {
+        List<CompletableFuture<Property>> lookups = new ArrayList<>();
         for (String name : names) {
-            String key = key(name);
-            if (CACHE.containsKey(key) || isRecentlyFailed(key)) {
-                continue;
-            }
-            lookups.add(CompletableFuture.runAsync(() -> store(key, fetch(name)), EXECUTOR));
+            lookups.add(resolveAsync(name));
         }
-
-        if (!lookups.isEmpty()) {
-            CompletableFuture.allOf(lookups.toArray(new CompletableFuture<?>[0])).join();
-        }
+        return CompletableFuture.allOf(lookups.toArray(new CompletableFuture<?>[0]));
     }
 
     private static void store(String key, Property skin) {
@@ -147,7 +179,7 @@ public final class SkinFetcher {
                 .GET()
                 .build();
 
-        HttpResponse<String> response = CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = client().send(request, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() != 200) {
             return null;
         }

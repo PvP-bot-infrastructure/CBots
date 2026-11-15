@@ -25,6 +25,7 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import ru.stepan1411.cbots.Cbots;
+import ru.stepan1411.cbots.stats.StatsReporter;
 
 /**
  * Owns every fake player on the server.
@@ -39,7 +40,11 @@ public final class BotManager {
 
     public static void init() {
         ServerTickEvents.END_SERVER_TICK.register(BotManager::tick);
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> BOTS.clear());
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+            BOTS.clear();
+            // The HTTP client owns non-daemon threads; without this the server JVM may not exit.
+            SkinFetcher.close();
+        });
     }
 
     public static CbotPlayer spawn(ServerLevel level, double x, double y, double z,
@@ -94,6 +99,7 @@ public final class BotManager {
 
         BOTS.put(key, bot);
         Cbots.LOGGER.info("Spawned bot {} at ({}, {}, {}) with skin={}", name, x, y, z, skin != null);
+        StatsReporter.requestHeartbeat();
         return bot;
     }
 
@@ -191,6 +197,7 @@ public final class BotManager {
 
     private static void disconnect(CbotPlayer bot, String reason) {
         BOTS.remove(bot.getBotName().toLowerCase(Locale.ROOT), bot);
+        StatsReporter.requestHeartbeat();
 
         MinecraftServer server = bot.level().getServer();
         if (server.getPlayerList().getPlayer(bot.getUUID()) == null) {

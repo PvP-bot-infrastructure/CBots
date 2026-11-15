@@ -31,26 +31,26 @@ import ru.stepan1411.cbots.bot.CbotPlayer;
  * (dedicated/singleplayer), real player count, bot count, max players and an online flag.
  * The server name, address, player names and any other identifying data are never sent.
  * <p>
- * One scheduler thread sends a heartbeat every 30 seconds (the backend expires entries after
- * 60 seconds). The network request itself is asynchronous, so the server thread only reads the
- * counters and builds a tiny JSON string.
+ * One scheduler thread sends a heartbeat every 10 seconds (the backend expires entries after
+ * 60 seconds), and bot spawns/removals trigger an immediate coalesced heartbeat. The network
+ * request itself is asynchronous, so the server thread only reads the counters and builds a
+ * tiny JSON string.
  */
 public final class StatsReporter {
 
     private static final String ENDPOINT = "https://stats.stepan1411.site/api/heartbeat";
     private static final String ID_FILE_NAME = "cbots-stats-id.txt";
     private static final Pattern ID_PATTERN = Pattern.compile("[A-Za-z0-9_-]{8,64}");
-    private static final long HEARTBEAT_SECONDS = 30L;
+    private static final long HEARTBEAT_SECONDS = 10L;
 
     private static final boolean DISABLED = Boolean.getBoolean("cbots.stats.disabled");
 
-    private static final HttpClient CLIENT = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(5))
-            .build();
-
     private static final AtomicBoolean WARNED = new AtomicBoolean();
+    private static final AtomicBoolean IMMEDIATE_PENDING = new AtomicBoolean();
 
     private static ScheduledExecutorService scheduler;
+    private static volatile HttpClient client;
+    private static volatile MinecraftServer activeServer;
     private static String serverId;
 
     private StatsReporter() {
@@ -67,10 +67,15 @@ public final class StatsReporter {
 
     private static void onServerStarted(MinecraftServer server) {
         serverId = loadOrCreateId();
+        activeServer = server;
+        IMMEDIATE_PENDING.set(false);
+        client = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(5))
+                .build();
         Cbots.LOGGER.info("Anonymous stats enabled (id {}). Disable with -Dcbots.stats.disabled=true", serverId);
 
         // The first heartbeat is sent from the server thread right away.
-        sendHeartbeat(server, true);
+        sendHeartbeat(server);
 
         scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
             Thread thread = new Thread(runnable, "cbots-stats");
@@ -79,7 +84,7 @@ public final class StatsReporter {
         });
         scheduler.scheduleWithFixedDelay(() -> {
             try {
-                server.execute(() -> sendHeartbeat(server, true));
+                server.execute(() -> sendHeartbeat(server));
             } catch (RejectedExecutionException ignored) {
                 // Server is shutting down.
             }
@@ -87,20 +92,47 @@ public final class StatsReporter {
     }
 
     private static void onServerStopping(MinecraftServer server) {
+        activeServer = null;
         ScheduledExecutorService current = scheduler;
         scheduler = null;
         if (current != null) {
             current.shutdownNow();
         }
-        if (serverId != null) {
-            // Fire one blocking "offline" heartbeat so the site removes the server immediately
-            // instead of waiting for the 60 second TTL.
-            sendHeartbeat(server, false);
+
+        // Send a minimal offline heartbeat that does not depend on world/player state, so it
+        // cannot fail just because the player list is already being torn down.
+        sendOfflineHeartbeat();
+        closeClient();
+    }
+
+    /**
+     * Requests an out-of-schedule heartbeat after the bot count changed. Calls are coalesced so
+     * spawning a whole series still produces only one extra request.
+     */
+    public static void requestHeartbeat() {
+        MinecraftServer server = activeServer;
+        ScheduledExecutorService current = scheduler;
+        if (server == null || current == null || !IMMEDIATE_PENDING.compareAndSet(false, true)) {
+            return;
+        }
+
+        try {
+            current.schedule(() -> {
+                IMMEDIATE_PENDING.set(false);
+                try {
+                    server.execute(() -> sendHeartbeat(server));
+                } catch (RejectedExecutionException ignored) {
+                    // Server is shutting down.
+                }
+            }, 1L, TimeUnit.SECONDS);
+        } catch (RejectedExecutionException ignored) {
+            IMMEDIATE_PENDING.set(false);
         }
     }
 
-    private static void sendHeartbeat(MinecraftServer server, boolean online) {
-        if (serverId == null) {
+    private static void sendHeartbeat(MinecraftServer server) {
+        HttpClient currentClient = client;
+        if (serverId == null || currentClient == null) {
             return;
         }
 
@@ -117,27 +149,9 @@ public final class StatsReporter {
                 + "\",\"players\":" + players
                 + ",\"bots\":" + bots
                 + ",\"maxPlayers\":" + server.getPlayerList().getMaxPlayers()
-                + ",\"online\":" + online + "}";
+                + ",\"online\":true}";
 
-        HttpRequest request = HttpRequest.newBuilder(URI.create(ENDPOINT))
-                .timeout(Duration.ofSeconds(5))
-                .header("Content-Type", "application/json")
-                .header("User-Agent", "CBots")
-                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
-                .build();
-
-        if (!online) {
-            try {
-                CLIENT.send(request, HttpResponse.BodyHandlers.discarding());
-            } catch (IOException e) {
-                debug("Anonymous stats offline heartbeat failed: " + e.getMessage());
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-            return;
-        }
-
-        CLIENT.sendAsync(request, HttpResponse.BodyHandlers.discarding())
+        currentClient.sendAsync(request(body), HttpResponse.BodyHandlers.discarding())
                 .thenAccept(response -> {
                     if (response.statusCode() < 200 || response.statusCode() >= 300) {
                         warn("Anonymous stats returned HTTP " + response.statusCode());
@@ -147,6 +161,39 @@ public final class StatsReporter {
                     warn("Anonymous stats heartbeat failed: " + error.getMessage());
                     return null;
                 });
+    }
+
+    private static void sendOfflineHeartbeat() {
+        HttpClient currentClient = client;
+        if (serverId == null || currentClient == null) {
+            return;
+        }
+
+        String body = "{\"id\":\"" + serverId + "\",\"online\":false}";
+        try {
+            currentClient.send(request(body), HttpResponse.BodyHandlers.discarding());
+        } catch (IOException exception) {
+            debug("Anonymous stats offline heartbeat failed: " + exception.getMessage());
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static HttpRequest request(String body) {
+        return HttpRequest.newBuilder(URI.create(ENDPOINT))
+                .timeout(Duration.ofSeconds(5))
+                .header("Content-Type", "application/json")
+                .header("User-Agent", "CBots")
+                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                .build();
+    }
+
+    private static void closeClient() {
+        HttpClient currentClient = client;
+        client = null;
+        if (currentClient != null) {
+            currentClient.shutdownNow();
+        }
     }
 
     private static String loadOrCreateId() {

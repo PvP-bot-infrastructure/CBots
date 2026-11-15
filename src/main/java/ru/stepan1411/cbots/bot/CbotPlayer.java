@@ -154,6 +154,17 @@ public final class CbotPlayer extends ServerPlayer {
             }
         }
 
+        // A real client stops using an item when that item breaks or disappears. Server players
+        // do not always get that update, so make sure a stale "use" state cannot keep applying
+        // the movement penalty with an empty stack.
+        if (this.isUsingItem()) {
+            ItemStack used = this.getUseItem();
+            ItemStack held = this.getItemInHand(this.getUsedItemHand());
+            if (used.isEmpty() || !ItemStack.isSameItemSameComponents(used, held)) {
+                this.stopUsingItem();
+            }
+        }
+
         // A real client applies the "using an item" movement penalty in LocalPlayer#aiStep,
         // before the input is sent to the server. The multiplier and the sprint permission come
         // from the item's USE_EFFECTS component: shields/food/bows slow the player down and
@@ -502,6 +513,10 @@ public final class CbotPlayer extends ServerPlayer {
     }
 
     public void selectSlot(int slot) {
+        // Mirrors the vanilla client: switching the held slot cancels item use.
+        if (this.getInventory().getSelectedSlot() != slot) {
+            this.stopUsingItem();
+        }
         this.getInventory().setSelectedSlot(slot);
     }
 
