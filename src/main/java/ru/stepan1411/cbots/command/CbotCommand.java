@@ -13,6 +13,9 @@ import com.mojang.brigadier.suggestion.SuggestionProvider;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -26,6 +29,7 @@ import ru.stepan1411.cbots.bot.CbotPlayer;
 import ru.stepan1411.cbots.bot.SkinFetcher;
 import ru.stepan1411.cbots.bot.CbotPlayer.ActionMode;
 import ru.stepan1411.cbots.bot.CbotPlayer.WalkDirection;
+import ru.stepan1411.cbots.settings.CbotsSettings;
 
 public final class CbotCommand {
 
@@ -69,8 +73,29 @@ public final class CbotCommand {
                         .then(Commands.literal("spawn")
                                 .then(Commands.argument("name", StringArgumentType.word())
                                         .executes(CbotCommand::spawn)
-                                        .then(Commands.argument("count", IntegerArgumentType.integer(1, 100))
+                                        .then(Commands.argument("count", IntegerArgumentType.integer(1))
                                                 .executes(CbotCommand::spawnMany))))
+                        .then(Commands.literal("mass-spawn")
+                                .then(Commands.argument("name", StringArgumentType.word())
+                                        .then(Commands.argument("count", IntegerArgumentType.integer(1))
+                                                .executes(CbotCommand::massSpawn))))
+                        .then(Commands.literal("settings")
+                                .executes(CbotCommand::settings)
+                                .then(Commands.literal("locator-bar")
+                                        .executes(context -> showSetting(context, "locator-bar",
+                                                String.valueOf(CbotsSettings.get().isLocatorBar())))
+                                        .then(Commands.argument("value", StringArgumentType.word())
+                                                .executes(CbotCommand::setLocatorBar)))
+                                .then(Commands.literal("spawns-per-tick")
+                                        .executes(context -> showSetting(context, "spawns-per-tick",
+                                                String.valueOf(CbotsSettings.get().getSpawnsPerTick())))
+                                        .then(Commands.argument("value", IntegerArgumentType.integer(1))
+                                                .executes(CbotCommand::setSpawnsPerTick)))
+                                .then(Commands.literal("mass-spawn-offset")
+                                        .executes(context -> showSetting(context, "mass-spawn-offset",
+                                                String.valueOf(CbotsSettings.get().getMassSpawnOffset())))
+                                        .then(Commands.argument("value", FloatArgumentType.floatArg(0.0F))
+                                                .executes(CbotCommand::setMassSpawnOffset))))
                         .then(withBotTargets(Commands.literal("remove"),
                                 (node, target) -> node.executes(context -> remove(context, target))))
                         .then(withBotTargets(Commands.literal("attack"), (node, target) -> {
@@ -227,7 +252,6 @@ public final class CbotCommand {
         int count = IntegerArgumentType.getInteger(context, "count");
         Vec3 position = source.getPosition();
         Vec2 rotation = source.getRotation();
-        MinecraftServer server = source.getServer();
 
         List<String> names = new ArrayList<>(count);
         for (int index = 1; index <= count; index++) {
@@ -236,49 +260,175 @@ public final class CbotCommand {
 
         source.sendSuccess(() -> Component.literal("Spawning " + count + " bot(s)..."), false);
 
-        // All skins are fetched in parallel in the background, then the whole series is spawned
-        // in one server-thread task from the cache.
-        SkinFetcher.prefetchAsync(names).thenRun(() ->
-                executeOnServer(server, () -> spawnBotSeries(source, position, rotation, names)));
+        // Series spawns use the configured random offset as well, so a large group does not
+        // end up as one stacked pile.
+        List<Vec3> positions = spreadPositions(position, count);
+
+        // Every skin lookup starts now, but the series does not wait for the slowest one: each bot
+        // is spawned as soon as its own skin is ready. Cached names (and offline lookups that
+        // already failed) spawn immediately, in the same tick.
+        spawnBotSeries(source, positions, rotation, names);
 
         return count;
     }
 
-    private static void spawnBotSeries(CommandSourceStack source, Vec3 position, Vec2 rotation,
+    /**
+     * Same as {@link #spawnMany}, but every bot gets a random horizontal offset of up to the
+     * configured {@code mass-spawn-offset} so a large group does not spawn on exactly the same spot.
+     */
+    private static int massSpawn(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
+        String prefix = StringArgumentType.getString(context, "name");
+        int count = IntegerArgumentType.getInteger(context, "count");
+        Vec3 origin = source.getPosition();
+        Vec2 rotation = source.getRotation();
+
+        List<String> names = new ArrayList<>(count);
+        for (int index = 1; index <= count; index++) {
+            names.add(prefix + index);
+        }
+
+        List<Vec3> positions = spreadPositions(origin, count);
+
+        source.sendSuccess(() -> Component.literal("Mass-spawning " + count + " bot(s) with offset "
+                + CbotsSettings.get().getMassSpawnOffset() + "..."), false);
+
+        spawnBotSeries(source, positions, rotation, names);
+
+        return count;
+    }
+
+    private static List<Vec3> spreadPositions(Vec3 origin, int count) {
+        double offset = CbotsSettings.get().getMassSpawnOffset();
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        List<Vec3> positions = new ArrayList<>(count);
+        for (int index = 0; index < count; index++) {
+            positions.add(origin.add(
+                    (random.nextDouble() * 2.0 - 1.0) * offset,
+                    0.0,
+                    (random.nextDouble() * 2.0 - 1.0) * offset
+            ));
+        }
+        return positions;
+    }
+
+    /**
+     * Starts every skin lookup at once and queues the actual spawns. A bot is placed as soon as
+     * its own skin is ready, and the queue spreads the group over several ticks so the server
+     * stays responsive.
+     */
+    private static void spawnBotSeries(CommandSourceStack source, List<Vec3> positions, Vec2 rotation,
                                        List<String> names) {
-        int spawned = 0;
-        String firstError = null;
+        int total = names.size();
+        AtomicInteger spawned = new AtomicInteger();
+        AtomicInteger finished = new AtomicInteger();
+        AtomicReference<String> firstError = new AtomicReference<>();
 
-        for (String name : names) {
-            try {
-                BotManager.spawn(
-                        source.getLevel(),
-                        position.x, position.y, position.z,
-                        rotation.x, rotation.y,
-                        name
-                );
-                spawned++;
-            } catch (IllegalArgumentException | IllegalStateException exception) {
-                if (firstError == null) {
-                    firstError = name + ": " + exception.getMessage();
-                }
-            } catch (RuntimeException exception) {
-                Cbots.LOGGER.error("Failed to spawn bot {}", name, exception);
-                if (firstError == null) {
-                    firstError = name + ": " + exception;
-                }
-            }
+        for (int index = 0; index < total; index++) {
+            String name = names.get(index);
+            Vec3 position = positions.get(index);
+
+            SkinFetcher.resolveAsync(name).whenComplete((skin, throwable) ->
+                    executeOnServer(source.getServer(), () -> {
+                        if (throwable != null) {
+                            firstError.compareAndSet(null, name + ": " + throwable.getMessage());
+                            reportSeries(total, spawned, finished, firstError, source);
+                            return;
+                        }
+
+                        BotManager.enqueueSpawn(
+                                source.getLevel(),
+                                position.x, position.y, position.z,
+                                rotation.x, rotation.y,
+                                name,
+                                bot -> {
+                                    spawned.incrementAndGet();
+                                    reportSeries(total, spawned, finished, firstError, source);
+                                },
+                                error -> {
+                                    firstError.compareAndSet(null, error);
+                                    reportSeries(total, spawned, finished, firstError, source);
+                                }
+                        );
+                    }));
+        }
+    }
+
+    private static void reportSeries(int total, AtomicInteger spawned, AtomicInteger finished,
+                                     AtomicReference<String> firstError, CommandSourceStack source) {
+        if (finished.incrementAndGet() != total) {
+            return;
         }
 
-        int result = spawned;
-        if (spawned > 0) {
-            source.sendSuccess(() -> Component.literal("Spawned " + result + " of " + names.size()
-                    + " bot(s)."), true);
+        int result = spawned.get();
+        if (result > 0) {
+            source.sendSuccess(() -> Component.literal("Spawned " + result
+                    + " of " + total + " bot(s)."), true);
         }
-        if (firstError != null) {
-            String error = firstError;
+        String error = firstError.get();
+        if (error != null) {
             source.sendFailure(Component.literal("Spawn failed for " + error));
         }
+    }
+
+    private static int settings(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
+        CbotsSettings settings = CbotsSettings.get();
+        source.sendSuccess(() -> Component.literal("CBots settings:"), false);
+        source.sendSuccess(() -> Component.literal("  locator-bar = "
+                + settings.isLocatorBar()), false);
+        source.sendSuccess(() -> Component.literal("  spawns-per-tick = "
+                + settings.getSpawnsPerTick()), false);
+        source.sendSuccess(() -> Component.literal("  mass-spawn-offset = "
+                + settings.getMassSpawnOffset()), false);
+        return 1;
+    }
+
+    private static int showSetting(CommandContext<CommandSourceStack> context, String name, String value) {
+        context.getSource().sendSuccess(() -> Component.literal(name + " = " + value), false);
+        return 1;
+    }
+
+    private static int setLocatorBar(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
+        Boolean value = parseBoolean(StringArgumentType.getString(context, "value"));
+        if (value == null) {
+            source.sendFailure(Component.literal("Value must be true/on or false/off."));
+            return 0;
+        }
+
+        CbotsSettings.get().setLocatorBar(value);
+        BotManager.applyLocatorBarSetting();
+        source.sendSuccess(() -> Component.literal("locator-bar = " + value), true);
+        return 1;
+    }
+
+    private static int setSpawnsPerTick(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
+        int value = IntegerArgumentType.getInteger(context, "value");
+        CbotsSettings.get().setSpawnsPerTick(value);
+        source.sendSuccess(() -> Component.literal("spawns-per-tick = "
+                + CbotsSettings.get().getSpawnsPerTick()), true);
+        return 1;
+    }
+
+    private static int setMassSpawnOffset(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
+        float value = FloatArgumentType.getFloat(context, "value");
+        CbotsSettings.get().setMassSpawnOffset(value);
+        source.sendSuccess(() -> Component.literal("mass-spawn-offset = "
+                + CbotsSettings.get().getMassSpawnOffset()), true);
+        return 1;
+    }
+
+    private static Boolean parseBoolean(String raw) {
+        if (raw.equalsIgnoreCase("true") || raw.equalsIgnoreCase("on")) {
+            return Boolean.TRUE;
+        }
+        if (raw.equalsIgnoreCase("false") || raw.equalsIgnoreCase("off")) {
+            return Boolean.FALSE;
+        }
+        return null;
     }
 
     private static void executeOnServer(MinecraftServer server, Runnable task) {

@@ -4,17 +4,21 @@ import com.google.common.collect.LinkedHashMultimap;
 import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.properties.Property;
 import com.mojang.authlib.properties.PropertyMap;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.core.Holder;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.chat.Component;
@@ -22,9 +26,15 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import ru.stepan1411.cbots.Cbots;
+import ru.stepan1411.cbots.settings.CbotsSettings;
 import ru.stepan1411.cbots.stats.StatsReporter;
 
 /**
@@ -35,6 +45,13 @@ public final class BotManager {
     private static final Pattern VALID_NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
     private static final Map<String, CbotPlayer> BOTS = new HashMap<>();
 
+    /**
+     * Adding hundreds of players in a single tick stalls the server (and can trigger the
+     * watchdog), so queued spawns are spread over ticks. The limit is configurable through
+     * {@code /cbot settings spawns-per-tick}.
+     */
+    private static final Deque<Runnable> SPAWN_QUEUE = new ArrayDeque<>();
+
     private BotManager() {
     }
 
@@ -42,8 +59,36 @@ public final class BotManager {
         ServerTickEvents.END_SERVER_TICK.register(BotManager::tick);
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             BOTS.clear();
+            SPAWN_QUEUE.clear();
             // The HTTP client owns non-daemon threads; without this the server JVM may not exit.
             SkinFetcher.close();
+        });
+    }
+
+    /**
+     * Queues a bot spawn instead of adding it immediately. At most
+     * {@code spawnsPerTick} queued bots are placed per server tick, so large groups do not freeze
+     * the server.
+     */
+    public static void enqueueSpawn(ServerLevel level, double x, double y, double z,
+                                    float yaw, float pitch, String name,
+                                    Consumer<CbotPlayer> onSpawn, Consumer<String> onFailure) {
+        SPAWN_QUEUE.addLast(() -> {
+            try {
+                CbotPlayer bot = spawn(level, x, y, z, yaw, pitch, name);
+                if (onSpawn != null) {
+                    onSpawn.accept(bot);
+                }
+            } catch (IllegalArgumentException | IllegalStateException exception) {
+                if (onFailure != null) {
+                    onFailure.accept(name + ": " + exception.getMessage());
+                }
+            } catch (RuntimeException exception) {
+                Cbots.LOGGER.error("Failed to spawn bot {}", name, exception);
+                if (onFailure != null) {
+                    onFailure.accept(name + ": " + exception);
+                }
+            }
         });
     }
 
@@ -80,6 +125,10 @@ public final class BotManager {
         CbotPlayer bot = new CbotPlayer(server, level, profile);
         bot.absSnapTo(x, y, z, yaw, pitch);
 
+        // Bots have no client of their own. They only transmit waypoints, never receive them,
+        // so the waypoint manager stays linear even with hundreds of bots.
+        applyWaypoints(bot);
+
         server.getPlayerList().placeNewPlayer(
                 new FakeConnection(),
                 bot,
@@ -101,6 +150,38 @@ public final class BotManager {
         Cbots.LOGGER.info("Spawned bot {} at ({}, {}, {}) with skin={}", name, x, y, z, skin != null);
         StatsReporter.requestHeartbeat();
         return bot;
+    }
+
+    /**
+     * Applies the current locator bar setting to every existing bot immediately. Bots always
+     * transmit waypoints (when the setting is on) but never receive them; when disabled they are
+     * removed from the waypoint manager entirely.
+     */
+    public static void applyLocatorBarSetting() {
+        for (CbotPlayer bot : BOTS.values()) {
+            applyWaypoints(bot);
+        }
+    }
+
+    private static void applyWaypoints(CbotPlayer bot) {
+        boolean enabled = CbotsSettings.get().isLocatorBar();
+        setWaypointRange(bot, Attributes.WAYPOINT_TRANSMIT_RANGE, enabled);
+        // A bot has no client, so it never needs to receive locator-bar waypoints. Keeping
+        // receive range at zero removes the bot from the manager's players set, which is what
+        // used to make waypoint handling quadratic.
+        setWaypointRange(bot, Attributes.WAYPOINT_RECEIVE_RANGE, false);
+    }
+
+    private static void setWaypointRange(CbotPlayer bot, Holder<Attribute> attribute, boolean enabled) {
+        AttributeInstance instance = bot.getAttribute(attribute);
+        if (instance != null) {
+            // The attribute registry default is 0; players get their real range from the
+            // player attribute supplier (6.0E7), which is what a fake player has to mirror.
+            double range = enabled
+                    ? DefaultAttributes.getSupplier(EntityTypes.PLAYER).getBaseValue(attribute)
+                    : 0.0D;
+            instance.setBaseValue(range);
+        }
     }
 
     public static CbotPlayer getBot(String name) {
@@ -177,6 +258,8 @@ public final class BotManager {
     }
 
     private static void tick(MinecraftServer server) {
+        processSpawnQueue();
+
         if (BOTS.isEmpty()) {
             return;
         }
@@ -193,10 +276,40 @@ public final class BotManager {
                 disconnect(bot, "Bot unloaded");
             }
         }
+
+        updateWaypointTracking();
+    }
+
+    /**
+     * Bots act as waypoint transmitters only: real players see them on the locator bar, but bots
+     * are never receivers. This keeps the waypoint manager linear in the number of bots instead of
+     * quadratic. Bots are added/removed here explicitly because vanilla only tracks players that
+     * receive waypoints.
+     */
+    private static void updateWaypointTracking() {
+        boolean enabled = CbotsSettings.get().isLocatorBar();
+        for (CbotPlayer bot : BOTS.values()) {
+            var manager = bot.level().getWaypointManager();
+            boolean tracked = manager.transmitters().contains(bot);
+            if (enabled && !tracked && bot.isTransmittingWaypoint()) {
+                manager.trackWaypoint(bot);
+            } else if (!enabled && tracked) {
+                manager.untrackWaypoint(bot);
+            }
+        }
+    }
+
+    private static void processSpawnQueue() {
+        int limit = CbotsSettings.get().getSpawnsPerTick();
+        for (int index = 0; index < limit && !SPAWN_QUEUE.isEmpty(); index++) {
+            SPAWN_QUEUE.pollFirst().run();
+        }
     }
 
     private static void disconnect(CbotPlayer bot, String reason) {
-        BOTS.remove(bot.getBotName().toLowerCase(Locale.ROOT), bot);
+        String key = bot.getBotName().toLowerCase(Locale.ROOT);
+        bot.level().getWaypointManager().removePlayer(bot);
+        BOTS.remove(key, bot);
         StatsReporter.requestHeartbeat();
 
         MinecraftServer server = bot.level().getServer();

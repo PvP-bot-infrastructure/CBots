@@ -9,7 +9,9 @@ No client mod required; commands require permission level 2.
 
 ```text
 /cbot spawn <name> [count]
+/cbot mass-spawn <name> <count>
 /cbot remove <bot>
+/cbot settings
 ```
 
 Without `count` a single bot with exactly that name is created. With `count`, a numbered
@@ -19,6 +21,16 @@ series is spawned by appending `1`, `2`, ... to the name:
 /cbot spawn bot_ 10    -> bot_1, bot_2, ... bot_10
 ```
 
+Series spawns — both `spawn <name> <count>` and `mass-spawn <name> <count>` — give every bot a
+random horizontal offset of up to the configured `mass-spawn-offset` (default `0.1` blocks) so a
+large group does not end up as one stacked pile. `mass-spawn` also reports the offset in chat:
+
+```text
+/cbot mass-spawn bot_ 10
+```
+
+Set the offset to `0` with `/cbot settings mass-spawn-offset 0` to spawn a series on one spot.
+
 `<bot>` accepts a bot name or a selector:
 
 ```text
@@ -26,6 +38,26 @@ series is spawned by appending `1`, `2`, ... to the name:
 @p  - nearest bot to the command source
 @r  - random bot in the current dimension
 ```
+
+### Settings
+
+```text
+/cbot settings
+/cbot settings locator-bar <true|false>
+/cbot settings spawns-per-tick <count>
+/cbot settings mass-spawn-offset <blocks>
+```
+
+Settings are stored per world in `<world>/cbots-settings.json` and created with defaults on the
+first start of that world:
+
+- `locator-bar` (default `false`) — bots appear on the locator bar of real players. Bots only
+  transmit waypoints and never receive them (they have no client), so this stays cheap even with
+  large groups; it no longer creates connections between every pair of bots.
+- `spawns-per-tick` (default `10`) — how many queued bots are placed per server tick. Lower
+  values are gentler on the server, higher values make large groups appear faster.
+- `mass-spawn-offset` (default `0.1`) — maximum random horizontal offset in blocks for each bot
+  spawned with `/cbot mass-spawn`. Set it to `0` to spawn the whole group on one spot.
 
 ### Attack / use
 
@@ -65,7 +97,12 @@ A bot automatically uses the skin of the Minecraft account with the same name:
 
 The skin is looked up once, in the background, so the first spawn of a name may take a moment
 before the bot appears, but the server is never frozen while Mojang is contacted. The result is
-cached, and names that are not real Minecraft accounts keep the default skin.
+cached, and names that are not real Minecraft accounts keep the default skin. When spawning a
+series, every lookup starts at once and each bot appears as soon as its own skin is ready, so the
+group does not wait for the slowest name. The actual spawns are spread over server ticks (at most
+`spawns-per-tick` bots per tick, default `10`), so spawning hundreds of bots does not stall the
+server. By default bots do not participate in the locator bar, which keeps the waypoint manager
+cheap for large groups.
 
 ### Other
 

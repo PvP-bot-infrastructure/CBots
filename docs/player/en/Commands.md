@@ -6,7 +6,9 @@ Wherever `<bot>` is accepted you can use a bot name or a selector — see [Selec
 
 | Command | What it does |
 | --- | --- |
-| `/cbot spawn <name>` | Spawn a bot |
+| `/cbot spawn <name> [count]` | Spawn a bot or a numbered series |
+| `/cbot mass-spawn <name> <count>` | Spawn a series with random offsets |
+| `/cbot settings [key] [value]` | View or change mod settings |
 | `/cbot remove <bot>` | Remove one or more bots |
 | `/cbot attack <bot> ...` | Left click |
 | `/cbot use <bot> ...` | Right click |
@@ -21,12 +23,44 @@ Wherever `<bot>` is accepted you can use a bot name or a selector — see [Selec
 
 ```text
 /cbot spawn <name>
+/cbot spawn <name> <count>
+/cbot mass-spawn <name> <count>
 ```
 
 Creates a bot at your position and rotation. Names must be 1–16 characters: letters, digits or
 underscore, and must not be used by another player or bot.
 
+With `count`, a numbered series is created by appending `1`, `2`, ... to the name:
+`/cbot spawn bot_ 10` creates `bot_1` ... `bot_10`. Series spawns — both `spawn <name> <count>`
+and `mass-spawn <name> <count>` — give every bot a random horizontal offset of up to
+`mass-spawn-offset` (default `0.1`) blocks so a large group does not end up on exactly the same
+position. Set it to `0` to spawn the whole series on one spot.
+
+Skins are resolved in the background, and each bot is queued as soon as its own skin is ready, so
+a series starts spawning immediately instead of waiting for the slowest name. Up to `spawns-per-tick`
+bots (default `10`) are placed per server tick, so even very large groups do not stall the server.
+By default bots do not participate in the locator bar, which keeps the waypoint system cheap for
+large groups.
+
 Bots spawn as survival players with full health, full hunger and an empty inventory.
+
+## Settings
+
+```text
+/cbot settings
+/cbot settings locator-bar <true|false>
+/cbot settings spawns-per-tick <count>
+/cbot settings mass-spawn-offset <blocks>
+```
+
+Settings are stored per world in `<world>/cbots-settings.json` and saved immediately:
+
+- `locator-bar` (default `false`) - bots appear on the locator bar of real players. Bots only
+  transmit waypoints and never receive them (they have no client), so this stays cheap even with
+  large groups; it no longer creates connections between every pair of bots.
+- `spawns-per-tick` (default `10`) - how many queued bots are placed per server tick.
+- `mass-spawn-offset` (default `0.1`) - maximum random horizontal offset in blocks for each bot
+  spawned with `/cbot mass-spawn`. Set it to `0` to place the whole group on one spot.
 
 ## Remove
 
