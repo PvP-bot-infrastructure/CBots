@@ -144,7 +144,6 @@ public final class BotManager {
         bot.getFoodData().setFoodLevel(20);
         bot.getFoodData().setSaturation(5.0F);
         bot.getInventory().clearContent();
-        level.getChunkSource().move(bot);
 
         BOTS.put(key, bot);
         Cbots.LOGGER.info("Spawned bot {} at ({}, {}, {}) with skin={}", name, x, y, z, skin != null);

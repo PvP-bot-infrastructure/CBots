@@ -49,7 +49,6 @@ public final class StatsReporter {
     private static final AtomicBoolean IMMEDIATE_PENDING = new AtomicBoolean();
 
     private static ScheduledExecutorService scheduler;
-    private static volatile HttpClient client;
     private static volatile MinecraftServer activeServer;
     private static String serverId;
 
@@ -69,9 +68,6 @@ public final class StatsReporter {
         serverId = loadOrCreateId();
         activeServer = server;
         IMMEDIATE_PENDING.set(false);
-        client = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(5))
-                .build();
         Cbots.LOGGER.info("Anonymous stats enabled (id {}). Disable with -Dcbots.stats.disabled=true", serverId);
 
         // The first heartbeat is sent from the server thread right away.
@@ -102,7 +98,6 @@ public final class StatsReporter {
         // Send a minimal offline heartbeat that does not depend on world/player state, so it
         // cannot fail just because the player list is already being torn down.
         sendOfflineHeartbeat();
-        closeClient();
     }
 
     /**
@@ -131,8 +126,7 @@ public final class StatsReporter {
     }
 
     private static void sendHeartbeat(MinecraftServer server) {
-        HttpClient currentClient = client;
-        if (serverId == null || currentClient == null) {
+        if (serverId == null) {
             return;
         }
 
@@ -151,31 +145,39 @@ public final class StatsReporter {
                 + ",\"maxPlayers\":" + server.getPlayerList().getMaxPlayers()
                 + ",\"online\":true}";
 
+        // A fresh client per heartbeat avoids the JDK keep-alive bug where the second request
+        // on a reused connection to this backend hangs until the timeout expires.
+        HttpClient currentClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(5))
+                .build();
         currentClient.sendAsync(request(body), HttpResponse.BodyHandlers.discarding())
-                .thenAccept(response -> {
-                    if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                .whenComplete((response, error) -> {
+                    if (error != null) {
+                        warn("Anonymous stats heartbeat failed: " + error.getMessage());
+                    } else if (response.statusCode() < 200 || response.statusCode() >= 300) {
                         warn("Anonymous stats returned HTTP " + response.statusCode());
                     }
-                })
-                .exceptionally(error -> {
-                    warn("Anonymous stats heartbeat failed: " + error.getMessage());
-                    return null;
+                    currentClient.shutdownNow();
                 });
     }
 
     private static void sendOfflineHeartbeat() {
-        HttpClient currentClient = client;
-        if (serverId == null || currentClient == null) {
+        if (serverId == null) {
             return;
         }
 
         String body = "{\"id\":\"" + serverId + "\",\"online\":false}";
+        HttpClient currentClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(5))
+                .build();
         try {
             currentClient.send(request(body), HttpResponse.BodyHandlers.discarding());
         } catch (IOException exception) {
             debug("Anonymous stats offline heartbeat failed: " + exception.getMessage());
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
+        } finally {
+            currentClient.shutdownNow();
         }
     }
 
@@ -186,14 +188,6 @@ public final class StatsReporter {
                 .header("User-Agent", "CBots")
                 .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
                 .build();
-    }
-
-    private static void closeClient() {
-        HttpClient currentClient = client;
-        client = null;
-        if (currentClient != null) {
-            currentClient.shutdownNow();
-        }
     }
 
     private static String loadOrCreateId() {

@@ -1,6 +1,7 @@
 # CBots
 
-Server-side fake players for Minecraft **26.3** (Fabric). Bots are real `ServerPlayer` entities
+Server-side fake players for Minecraft **26.3** (Fabric), working both on dedicated servers and in
+singleplayer integrated servers. Bots are real `ServerPlayer` entities
 without a network connection: health, hunger, inventory, fall damage, knockback, death drops, mace
 smash and spear kinetic damage. Every outbound packet is discarded, so they stay lightweight.
 No client mod required; commands require permission level 2.

@@ -112,8 +112,9 @@ public final class CbotPlayer extends ServerPlayer {
         // The part normally called by the Netty connection (tickPlayer -> player.doTick()).
         this.doTick();
 
-        // Vanilla normally moves chunk tracking from handleMovePlayer; fake players do it here.
-        this.level().getChunkSource().move(this);
+        // Chunk/entity tracking is not updated for bots: they have no client and would otherwise
+        // make every other bot track them, which is quadratic. Real players still track bots via
+        // their own chunk moves.
 
         // The client reports this as lastKnownClientMovement; kinetic weapons (spear) use it.
         this.lastMove = new Vec3(

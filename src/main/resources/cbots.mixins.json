@@ -4,7 +4,8 @@
   "package": "ru.stepan1411.cbots.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
-    "LivingEntityAccessor"
+    "LivingEntityAccessor",
+    "ChunkMapTrackedEntityMixin"
   ],
   "injectors": {
     "defaultRequire": 1
