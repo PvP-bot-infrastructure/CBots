@@ -4,6 +4,7 @@ import com.google.common.collect.LinkedHashMultimap;
 import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.properties.Property;
 import com.mojang.authlib.properties.PropertyMap;
+import com.mojang.datafixers.util.Pair;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -22,18 +23,29 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
+import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
+import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import ru.stepan1411.cbots.Cbots;
+import ru.stepan1411.cbots.mixin.PlayerAccessor;
 import ru.stepan1411.cbots.settings.CbotsSettings;
 import ru.stepan1411.cbots.stats.StatsReporter;
 
@@ -60,8 +72,6 @@ public final class BotManager {
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             BOTS.clear();
             SPAWN_QUEUE.clear();
-            // The HTTP client owns non-daemon threads; without this the server JVM may not exit.
-            SkinFetcher.close();
         });
     }
 
@@ -108,19 +118,17 @@ public final class BotManager {
             throw new IllegalStateException("That name is already in use.");
         }
 
-        GameProfile profile = UUIDUtil.createOfflineProfile(name);
-
-        // The skin must be present in the first player-info packet: clients cache their skin
-        // lookup per player and never refresh it afterwards. The profile from createOfflineProfile
-        // has an immutable property map, so a new profile with a mutable one is built instead.
-        var skin = SkinFetcher.resolve(name);
+        // The profile needs a mutable property map so a skin that arrives later can be added
+        // without recreating the player. Cached skins are applied immediately; uncached ones are
+        // fetched in the background and applied when ready.
+        GameProfile baseProfile = UUIDUtil.createOfflineProfile(name);
+        boolean loadSkins = CbotsSettings.get().isLoadSkins();
+        Property skin = loadSkins ? SkinFetcher.resolveCached(name) : null;
+        var properties = LinkedHashMultimap.<String, Property>create();
         if (skin != null) {
-            // PropertyMap copies its argument into an immutable multimap, so all properties have
-            // to be present before the profile is created.
-            var properties = LinkedHashMultimap.<String, Property>create();
             properties.put("textures", skin);
-            profile = new GameProfile(profile.id(), profile.name(), new PropertyMap(properties));
         }
+        GameProfile profile = new GameProfile(baseProfile.id(), baseProfile.name(), new PropertyMap(properties));
 
         CbotPlayer bot = new CbotPlayer(server, level, profile);
         bot.absSnapTo(x, y, z, yaw, pitch);
@@ -148,7 +156,97 @@ public final class BotManager {
         BOTS.put(key, bot);
         Cbots.LOGGER.info("Spawned bot {} at ({}, {}, {}) with skin={}", name, x, y, z, skin != null);
         StatsReporter.requestHeartbeat();
+
+        if (loadSkins && skin == null) {
+            loadSkinAsync(bot, name);
+        }
         return bot;
+    }
+
+    /** Loads the skin off the server thread and applies it to the already spawned bot. */
+    private static void loadSkinAsync(CbotPlayer bot, String name) {
+        MinecraftServer server = bot.level().getServer();
+        SkinFetcher.resolveAsync(name).thenAccept(skin -> {
+            if (skin == null) {
+                return;
+            }
+            try {
+                server.execute(() -> applySkin(bot, skin));
+            } catch (RuntimeException ignored) {
+                // Server is shutting down.
+            }
+        });
+    }
+
+    private static void applySkin(CbotPlayer bot, Property skin) {
+        String key = bot.getBotName().toLowerCase(Locale.ROOT);
+        if (BOTS.get(key) != bot) {
+            return;
+        }
+
+        GameProfile current = bot.getGameProfile();
+        var properties = LinkedHashMultimap.<String, Property>create();
+        properties.put("textures", skin);
+        GameProfile updated = new GameProfile(current.id(), current.name(), new PropertyMap(properties));
+        ((PlayerAccessor) (Object) bot).cbots$setGameProfile(updated);
+
+        // Re-sending player info (remove + add) rebuilds the client's tab-list profile. Recreating
+        // the entity is also required, because a vanilla client caches the first PlayerInfo on the
+        // entity and never refreshes its skin from a tab-list update alone.
+        MinecraftServer server = bot.level().getServer();
+        var playerList = server.getPlayerList();
+        playerList.broadcastAll(new ClientboundPlayerInfoRemovePacket(List.of(bot.getUUID())));
+        playerList.broadcastAll(ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(bot)));
+        resendEntity(bot);
+    }
+
+    private static void resendEntity(CbotPlayer bot) {
+        var chunkSource = bot.level().getChunkSource();
+
+        chunkSource.sendToTrackingPlayers(bot, new ClientboundRemoveEntitiesPacket(bot.getId()));
+        chunkSource.sendToTrackingPlayers(bot, new ClientboundAddEntityPacket(
+                bot.getId(),
+                bot.getUUID(),
+                bot.getX(), bot.getY(), bot.getZ(),
+                bot.getXRot(), bot.getYRot(),
+                bot.getType(),
+                0,
+                bot.getDeltaMovement(),
+                bot.getYHeadRot()
+        ));
+
+        List<SynchedEntityData.DataValue<?>> data = bot.getEntityData().getNonDefaultValues();
+        if (data != null && !data.isEmpty()) {
+            chunkSource.sendToTrackingPlayers(bot, new ClientboundSetEntityDataPacket(bot.getId(), data));
+        }
+
+        var attributes = bot.getAttributes().getSyncableAttributes();
+        if (!attributes.isEmpty()) {
+            chunkSource.sendToTrackingPlayers(bot, new ClientboundUpdateAttributesPacket(bot.getId(), attributes));
+        }
+
+        List<Pair<EquipmentSlot, ItemStack>> equipment = new ArrayList<>();
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            ItemStack stack = bot.getItemBySlot(slot);
+            if (!stack.isEmpty()) {
+                equipment.add(Pair.of(slot, stack.copy()));
+            }
+        }
+        if (!equipment.isEmpty()) {
+            chunkSource.sendToTrackingPlayers(bot, new ClientboundSetEquipmentPacket(bot.getId(), equipment));
+        }
+    }
+
+    /** Starts loading missing skins for all existing bots, e.g. after enabling the setting. */
+    public static void loadMissingSkins() {
+        if (!CbotsSettings.get().isLoadSkins()) {
+            return;
+        }
+        for (CbotPlayer bot : BOTS.values()) {
+            if (!bot.getGameProfile().properties().containsKey("textures")) {
+                loadSkinAsync(bot, bot.getBotName());
+            }
+        }
     }
 
     /**

@@ -20,13 +20,11 @@ import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import ru.stepan1411.cbots.Cbots;
 import ru.stepan1411.cbots.bot.BotManager;
 import ru.stepan1411.cbots.bot.CbotPlayer;
-import ru.stepan1411.cbots.bot.SkinFetcher;
 import ru.stepan1411.cbots.bot.CbotPlayer.ActionMode;
 import ru.stepan1411.cbots.bot.CbotPlayer.WalkDirection;
 import ru.stepan1411.cbots.settings.CbotsSettings;
@@ -86,6 +84,11 @@ public final class CbotCommand {
                                                 String.valueOf(CbotsSettings.get().isLocatorBar())))
                                         .then(Commands.argument("value", StringArgumentType.word())
                                                 .executes(CbotCommand::setLocatorBar)))
+                                .then(Commands.literal("load-skins")
+                                        .executes(context -> showSetting(context, "load-skins",
+                                                String.valueOf(CbotsSettings.get().isLoadSkins())))
+                                        .then(Commands.argument("value", StringArgumentType.word())
+                                                .executes(CbotCommand::setLoadSkins)))
                                 .then(Commands.literal("spawns-per-tick")
                                         .executes(context -> showSetting(context, "spawns-per-tick",
                                                 String.valueOf(CbotsSettings.get().getSpawnsPerTick())))
@@ -212,15 +215,7 @@ public final class CbotCommand {
     private static int spawn(CommandContext<CommandSourceStack> context) {
         CommandSourceStack source = context.getSource();
         String name = StringArgumentType.getString(context, "name");
-        Vec3 position = source.getPosition();
-        Vec2 rotation = source.getRotation();
-        MinecraftServer server = source.getServer();
-
-        // The Mojang lookup runs on a background thread. The server thread only adds the bot
-        // after the skin is cached, so spawning never freezes the tick loop.
-        SkinFetcher.resolveAsync(name).thenRun(() ->
-                executeOnServer(server, () -> spawnBot(source, position, rotation, name)));
-
+        spawnBot(source, source.getPosition(), source.getRotation(), name);
         return 1;
     }
 
@@ -313,9 +308,8 @@ public final class CbotCommand {
     }
 
     /**
-     * Starts every skin lookup at once and queues the actual spawns. A bot is placed as soon as
-     * its own skin is ready, and the queue spreads the group over several ticks so the server
-     * stays responsive.
+     * Queues the series for spawning; each bot gets its skin asynchronously after it appears.
+     * The queue spreads the group over several ticks so the server stays responsive.
      */
     private static void spawnBotSeries(CommandSourceStack source, List<Vec3> positions, Vec2 rotation,
                                        List<String> names) {
@@ -328,29 +322,20 @@ public final class CbotCommand {
             String name = names.get(index);
             Vec3 position = positions.get(index);
 
-            SkinFetcher.resolveAsync(name).whenComplete((skin, throwable) ->
-                    executeOnServer(source.getServer(), () -> {
-                        if (throwable != null) {
-                            firstError.compareAndSet(null, name + ": " + throwable.getMessage());
-                            reportSeries(total, spawned, finished, firstError, source);
-                            return;
-                        }
-
-                        BotManager.enqueueSpawn(
-                                source.getLevel(),
-                                position.x, position.y, position.z,
-                                rotation.x, rotation.y,
-                                name,
-                                bot -> {
-                                    spawned.incrementAndGet();
-                                    reportSeries(total, spawned, finished, firstError, source);
-                                },
-                                error -> {
-                                    firstError.compareAndSet(null, error);
-                                    reportSeries(total, spawned, finished, firstError, source);
-                                }
-                        );
-                    }));
+            BotManager.enqueueSpawn(
+                    source.getLevel(),
+                    position.x, position.y, position.z,
+                    rotation.x, rotation.y,
+                    name,
+                    bot -> {
+                        spawned.incrementAndGet();
+                        reportSeries(total, spawned, finished, firstError, source);
+                    },
+                    error -> {
+                        firstError.compareAndSet(null, error);
+                        reportSeries(total, spawned, finished, firstError, source);
+                    }
+            );
         }
     }
 
@@ -377,6 +362,8 @@ public final class CbotCommand {
         source.sendSuccess(() -> Component.literal("CBots settings:"), false);
         source.sendSuccess(() -> Component.literal("  locator-bar = "
                 + settings.isLocatorBar()), false);
+        source.sendSuccess(() -> Component.literal("  load-skins = "
+                + settings.isLoadSkins()), false);
         source.sendSuccess(() -> Component.literal("  spawns-per-tick = "
                 + settings.getSpawnsPerTick()), false);
         source.sendSuccess(() -> Component.literal("  mass-spawn-offset = "
@@ -400,6 +387,22 @@ public final class CbotCommand {
         CbotsSettings.get().setLocatorBar(value);
         BotManager.applyLocatorBarSetting();
         source.sendSuccess(() -> Component.literal("locator-bar = " + value), true);
+        return 1;
+    }
+
+    private static int setLoadSkins(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
+        Boolean value = parseBoolean(StringArgumentType.getString(context, "value"));
+        if (value == null) {
+            source.sendFailure(Component.literal("Value must be true/on or false/off."));
+            return 0;
+        }
+
+        CbotsSettings.get().setLoadSkins(value);
+        if (value) {
+            BotManager.loadMissingSkins();
+        }
+        source.sendSuccess(() -> Component.literal("load-skins = " + value), true);
         return 1;
     }
 
@@ -429,14 +432,6 @@ public final class CbotCommand {
             return Boolean.FALSE;
         }
         return null;
-    }
-
-    private static void executeOnServer(MinecraftServer server, Runnable task) {
-        try {
-            server.execute(task);
-        } catch (RuntimeException ignored) {
-            // The server is shutting down.
-        }
     }
 
     private static int remove(CommandContext<CommandSourceStack> context, BotTarget target)

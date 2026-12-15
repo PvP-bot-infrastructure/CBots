@@ -5,13 +5,13 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.authlib.properties.Property;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -26,10 +26,8 @@ import ru.stepan1411.cbots.Cbots;
 /**
  * Looks up the Mojang skin of the account with the same name as the bot.
  * <p>
- * The skin has to be known <em>before</em> the player-info packet is sent: the client builds its
- * skin lookup once, when it first sees the player, and later profile changes cannot refresh it.
- * That is why {@link #resolve(String)} is synchronous. Results (including failures) are cached,
- * so only the first spawn of a name performs the HTTP requests.
+ * Lookups run on a background executor and never on the server thread. Successful results are
+ * cached; failed lookups are retried on the next spawn.
  */
 public final class SkinFetcher {
 
@@ -37,36 +35,7 @@ public final class SkinFetcher {
     private static final String SESSION_URL = "https://sessionserver.mojang.com/session/minecraft/profile/";
     private static final String TEXTURES = "textures";
 
-    /** A failed lookup is not retried for five minutes, so offline servers do not lag on spawn. */
-    private static final long FAILURE_CACHE_MILLIS = 5L * 60L * 1000L;
-
-    /**
-     * Created lazily and closed on server shutdown. Leaving a client alive would keep its
-     * non-daemon threads running and prevent the server JVM from exiting.
-     */
-    private static HttpClient client;
-
-    private static synchronized HttpClient client() {
-        if (client == null) {
-            client = HttpClient.newBuilder()
-                    .connectTimeout(Duration.ofSeconds(2))
-                    .followRedirects(HttpClient.Redirect.NORMAL)
-                    .build();
-        }
-        return client;
-    }
-
-    /** Releases the HTTP client's threads. A later lookup creates a fresh client. */
-    public static synchronized void close() {
-        HttpClient current = client;
-        client = null;
-        if (current != null) {
-            current.shutdownNow();
-        }
-    }
-
     private static final Map<String, Property> CACHE = new ConcurrentHashMap<>();
-    private static final Map<String, Long> FAILURES = new ConcurrentHashMap<>();
 
     /** Used for background lookups; never do HTTP on the server thread. */
     private static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(8, runnable -> {
@@ -89,13 +58,19 @@ public final class SkinFetcher {
         if (cached != null) {
             return cached;
         }
-        if (isRecentlyFailed(key)) {
-            return null;
-        }
 
         Property fetched = fetch(name);
         store(key, fetched);
         return fetched;
+    }
+
+    /**
+     * Returns the cached skin of the Minecraft account with this name, or {@code null} when the
+     * name has not been looked up yet. Never performs network I/O, so it is safe on the server
+     * thread.
+     */
+    public static Property resolveCached(String name) {
+        return CACHE.get(key(name));
     }
 
     /**
@@ -109,9 +84,6 @@ public final class SkinFetcher {
         Property cached = CACHE.get(key);
         if (cached != null) {
             return CompletableFuture.completedFuture(cached);
-        }
-        if (isRecentlyFailed(key)) {
-            return CompletableFuture.completedFuture(null);
         }
 
         return CompletableFuture.supplyAsync(() -> {
@@ -133,15 +105,7 @@ public final class SkinFetcher {
     private static void store(String key, Property skin) {
         if (skin != null) {
             CACHE.put(key, skin);
-            FAILURES.remove(key);
-        } else {
-            FAILURES.put(key, System.currentTimeMillis());
         }
-    }
-
-    private static boolean isRecentlyFailed(String key) {
-        Long failedAt = FAILURES.get(key);
-        return failedAt != null && System.currentTimeMillis() - failedAt < FAILURE_CACHE_MILLIS;
     }
 
     private static Property fetch(String name) {
@@ -172,18 +136,41 @@ public final class SkinFetcher {
         return null;
     }
 
-    private static JsonObject getJson(String url) throws Exception {
-        HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-                .timeout(Duration.ofSeconds(2))
-                .header("Accept", "application/json")
-                .GET()
-                .build();
+    private static final int MAX_ATTEMPTS = 3;
 
-        HttpResponse<String> response = client().send(request, HttpResponse.BodyHandlers.ofString());
-        if (response.statusCode() != 200) {
-            return null;
+    private static JsonObject getJson(String url) throws Exception {
+        IOException lastError = null;
+        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            HttpURLConnection connection = (HttpURLConnection) URI.create(url).toURL().openConnection();
+            connection.setConnectTimeout(2000);
+            connection.setReadTimeout(2000);
+            connection.setRequestMethod("GET");
+            connection.setRequestProperty("Accept", "application/json");
+            // A fresh connection avoids the JDK client keep-alive hang with Mojang's endpoints.
+            connection.setRequestProperty("Connection", "close");
+            try {
+                int status = connection.getResponseCode();
+                if (status == 200) {
+                    try (Reader reader = new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8)) {
+                        return JsonParser.parseReader(reader).getAsJsonObject();
+                    }
+                }
+                if (status != 429 && status < 500) {
+                    // Not found / invalid name: retrying will not help.
+                    return null;
+                }
+                lastError = new IOException("HTTP " + status);
+            } catch (IOException exception) {
+                lastError = exception;
+            } finally {
+                connection.disconnect();
+            }
+
+            if (attempt < MAX_ATTEMPTS) {
+                Thread.sleep(250L * attempt);
+            }
         }
-        return JsonParser.parseString(response.body()).getAsJsonObject();
+        throw lastError != null ? lastError : new IOException("request failed");
     }
 
     private static String key(String name) {

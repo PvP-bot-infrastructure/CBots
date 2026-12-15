@@ -45,6 +45,7 @@ Set the offset to `0` with `/cbot settings mass-spawn-offset 0` to spawn a serie
 ```text
 /cbot settings
 /cbot settings locator-bar <true|false>
+/cbot settings load-skins <true|false>
 /cbot settings spawns-per-tick <count>
 /cbot settings mass-spawn-offset <blocks>
 ```
@@ -55,6 +56,9 @@ first start of that world:
 - `locator-bar` (default `false`) — bots appear on the locator bar of real players. Bots only
   transmit waypoints and never receive them (they have no client), so this stays cheap even with
   large groups; it no longer creates connections between every pair of bots.
+- `load-skins` (default `true`) — look up the Mojang skin for every bot in the background. Bots
+  spawn immediately with the default skin and are updated when their skin arrives. Turning it off
+  skips the HTTP requests entirely.
 - `spawns-per-tick` (default `10`) — how many queued bots are placed per server tick. Lower
   values are gentler on the server, higher values make large groups appear faster.
 - `mass-spawn-offset` (default `0.1`) — maximum random horizontal offset in blocks for each bot
@@ -96,14 +100,14 @@ A bot automatically uses the skin of the Minecraft account with the same name:
 /cbot spawn Dream
 ```
 
-The skin is looked up once, in the background, so the first spawn of a name may take a moment
-before the bot appears, but the server is never frozen while Mojang is contacted. The result is
-cached, and names that are not real Minecraft accounts keep the default skin. When spawning a
-series, every lookup starts at once and each bot appears as soon as its own skin is ready, so the
-group does not wait for the slowest name. The actual spawns are spread over server ticks (at most
+The skin is looked up in the background, so bots spawn immediately and never block the server on
+Mojang. When a skin arrives it is applied to the already spawned bot and clients receive the
+updated player profile. The result is cached, and names that are not real Minecraft accounts keep
+the default skin. When spawning a series, every lookup starts at once and each bot is updated as
+soon as its own skin is ready. The actual spawns are spread over server ticks (at most
 `spawns-per-tick` bots per tick, default `10`), so spawning hundreds of bots does not stall the
-server. By default bots do not participate in the locator bar, which keeps the waypoint manager
-cheap for large groups.
+server. Set `/cbot settings load-skins false` to skip skin requests completely. By default bots do
+not participate in the locator bar, which keeps the waypoint manager cheap for large groups.
 
 ### Other
 

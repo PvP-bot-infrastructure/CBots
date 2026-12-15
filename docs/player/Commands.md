@@ -36,11 +36,11 @@ and `mass-spawn <name> <count>` — give every bot a random horizontal offset of
 `mass-spawn-offset` (default `0.1`) blocks so a large group does not end up on exactly the same
 position. Set it to `0` to spawn the whole series on one spot.
 
-Skins are resolved in the background, and each bot is queued as soon as its own skin is ready, so
-a series starts spawning immediately instead of waiting for the slowest name. Up to `spawns-per-tick`
-bots (default `10`) are placed per server tick, so even very large groups do not stall the server.
-By default bots do not participate in the locator bar, which keeps the waypoint system cheap for
-large groups.
+Skins are resolved in the background; a bot spawns immediately with the default skin and is updated
+when its skin arrives. Up to `spawns-per-tick` bots (default `10`) are placed per server tick, so
+even very large groups do not stall the server. Set `/cbot settings load-skins false` to skip skin
+lookups. By default bots do not participate in the locator bar, which keeps the waypoint system
+cheap for large groups.
 
 Bots spawn as survival players with full health, full hunger and an empty inventory.
 
@@ -49,6 +49,7 @@ Bots spawn as survival players with full health, full hunger and an empty invent
 ```text
 /cbot settings
 /cbot settings locator-bar <true|false>
+/cbot settings load-skins <true|false>
 /cbot settings spawns-per-tick <count>
 /cbot settings mass-spawn-offset <blocks>
 ```
@@ -58,6 +59,8 @@ Settings are stored per world in `<world>/cbots-settings.json` and saved immedia
 - `locator-bar` (default `false`) - bots appear on the locator bar of real players. Bots only
   transmit waypoints and never receive them (they have no client), so this stays cheap even with
   large groups; it no longer creates connections between every pair of bots.
+- `load-skins` (default `true`) - look up Mojang skins in the background. Bots spawn immediately
+  with the default skin and update when their skin arrives. Disabling it skips HTTP requests.
 - `spawns-per-tick` (default `10`) - how many queued bots are placed per server tick.
 - `mass-spawn-offset` (default `0.1`) - maximum random horizontal offset in blocks for each bot
   spawned with `/cbot mass-spawn`. Set it to `0` to place the whole group on one spot.
