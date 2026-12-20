@@ -35,6 +35,7 @@ public final class CbotsSettings {
 
     private boolean locatorBar;
     private boolean loadSkins = true;
+    private boolean botCollision = true;
     private int spawnsPerTick = DEFAULT_SPAWNS_PER_TICK;
     private double massSpawnOffset = DEFAULT_MASS_SPAWN_OFFSET;
     private int useReleaseTicks = DEFAULT_USE_RELEASE_TICKS;
@@ -51,9 +52,9 @@ public final class CbotsSettings {
         activeServer = server;
         CbotsSettings settings = load(path(server));
         instance = settings;
-        Cbots.LOGGER.info("CBots settings loaded from {}: locatorBar={}, loadSkins={}, "
+        Cbots.LOGGER.info("CBots settings loaded from {}: locatorBar={}, loadSkins={}, botCollision={}, "
                         + "spawnsPerTick={}, massSpawnOffset={}, useReleaseTicks={}",
-                path(server), settings.locatorBar, settings.loadSkins,
+                path(server), settings.locatorBar, settings.loadSkins, settings.botCollision,
                 settings.spawnsPerTick, settings.massSpawnOffset, settings.useReleaseTicks);
     }
 
@@ -90,6 +91,15 @@ public final class CbotsSettings {
 
     public void setLoadSkins(boolean loadSkins) {
         this.loadSkins = loadSkins;
+        save();
+    }
+
+    public boolean isBotCollision() {
+        return botCollision;
+    }
+
+    public void setBotCollision(boolean botCollision) {
+        this.botCollision = botCollision;
         save();
     }
 
@@ -154,6 +164,9 @@ public final class CbotsSettings {
             if (json.has("loadSkins")) {
                 settings.loadSkins = json.get("loadSkins").getAsBoolean();
             }
+            if (json.has("botCollision")) {
+                settings.botCollision = json.get("botCollision").getAsBoolean();
+            }
             if (json.has("spawnsPerTick")) {
                 settings.spawnsPerTick = Math.max(1, json.get("spawnsPerTick").getAsInt());
             }
@@ -181,6 +194,7 @@ public final class CbotsSettings {
         JsonObject json = new JsonObject();
         json.addProperty("locatorBar", locatorBar);
         json.addProperty("loadSkins", loadSkins);
+        json.addProperty("botCollision", botCollision);
         json.addProperty("spawnsPerTick", spawnsPerTick);
         json.addProperty("massSpawnOffset", massSpawnOffset);
         json.addProperty("useReleaseTicks", useReleaseTicks);

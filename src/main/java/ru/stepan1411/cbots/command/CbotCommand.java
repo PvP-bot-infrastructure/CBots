@@ -95,6 +95,11 @@ public final class CbotCommand {
                                                 String.valueOf(CbotsSettings.get().isLoadSkins())))
                                         .then(Commands.argument("value", StringArgumentType.word())
                                                 .executes(CbotCommand::setLoadSkins)))
+                                .then(Commands.literal("bot-collision")
+                                        .executes(context -> showSetting(context, "bot-collision",
+                                                String.valueOf(CbotsSettings.get().isBotCollision())))
+                                        .then(Commands.argument("value", StringArgumentType.word())
+                                                .executes(CbotCommand::setBotCollision)))
                                 .then(Commands.literal("spawns-per-tick")
                                         .executes(context -> showSetting(context, "spawns-per-tick",
                                                 String.valueOf(CbotsSettings.get().getSpawnsPerTick())))
@@ -377,6 +382,8 @@ public final class CbotCommand {
                 + settings.isLocatorBar()), false);
         source.sendSuccess(() -> Component.literal("  load-skins = "
                 + settings.isLoadSkins()), false);
+        source.sendSuccess(() -> Component.literal("  bot-collision = "
+                + settings.isBotCollision()), false);
         source.sendSuccess(() -> Component.literal("  spawns-per-tick = "
                 + settings.getSpawnsPerTick()), false);
         source.sendSuccess(() -> Component.literal("  mass-spawn-offset = "
@@ -418,6 +425,19 @@ public final class CbotCommand {
             BotManager.loadMissingSkins();
         }
         source.sendSuccess(() -> Component.literal("load-skins = " + value), true);
+        return 1;
+    }
+
+    private static int setBotCollision(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
+        Boolean value = parseBoolean(StringArgumentType.getString(context, "value"));
+        if (value == null) {
+            source.sendFailure(Component.literal("Value must be true/on or false/off."));
+            return 0;
+        }
+
+        CbotsSettings.get().setBotCollision(value);
+        source.sendSuccess(() -> Component.literal("bot-collision = " + value), true);
         return 1;
     }
 

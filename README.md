@@ -47,6 +47,7 @@ Set the offset to `0` with `/cbot settings mass-spawn-offset 0` to spawn a serie
 /cbot settings
 /cbot settings locator-bar <true|false>
 /cbot settings load-skins <true|false>
+/cbot settings bot-collision <true|false>
 /cbot settings spawns-per-tick <count>
 /cbot settings mass-spawn-offset <blocks>
 /cbot settings use-release-ticks <ticks>
@@ -61,6 +62,9 @@ first start of that world:
 - `load-skins` (default `true`) — look up the Mojang skin for every bot in the background. Bots
   spawn immediately with the default skin and are updated when their skin arrives. Turning it off
   skips the HTTP requests entirely.
+- `bot-collision` (default `true`) — whether bots collide with and push each other. Set it to
+  `false` to let bots pass through each other without mutual pushing; collisions with blocks,
+  mobs and real players are unchanged.
 - `spawns-per-tick` (default `10`) — how many queued bots are placed per server tick. Lower
   values are gentler on the server, higher values make large groups appear faster.
 - `mass-spawn-offset` (default `0.1`, max `10`) — maximum random horizontal offset in blocks for
@@ -162,7 +166,7 @@ give SpearBot minecraft:diamond_spear
 
 ## Anonymous stats
 
-The mod sends a small anonymous heartbeat to `https://stats.stepan1411.site` every 10 seconds:
+The mod sends a small anonymous heartbeat to `https://stats.stepan1411.site` every 10 seconds (live statistics: <https://stepan1411.site/statistics#cbots>):
 server type (dedicated/singleplayer), online players, online bots and max players. An
 installation id stored in `config/cbots-stats-id.txt` is sent as well. No server name, address,
 player names or other identifying data is transmitted. On shutdown an `online=false` heartbeat
@@ -210,7 +214,8 @@ Or use the Windows helper, which does the same:
 build-all.bat
 ```
 
-Run a specific version's client or server with `:1.21.11:runClient`, `:26.4:runServer`, etc.
+Bare `gradlew runClient` and `gradlew runServer` launch the active 26.3 version. Run a specific
+version's client or server with `:1.21.11:runClient`, `:26.4:runServer`, etc.
 The active version for IDE work and a bare `gradlew build` is set on the
 `stonecutter active "26.3"` line in `stonecutter.gradle.kts`.
 

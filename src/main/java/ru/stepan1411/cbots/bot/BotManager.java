@@ -156,6 +156,17 @@ public final class BotManager {
                         .map(tag -> TagValueInput.create(collector, server.registryAccess(), tag));
                 restored = saved.isPresent();
                 saved.ifPresent(bot::load);
+                if (restored && (bot.getHealth() <= 0.0F || bot.deathTime > 0)) {
+                    // A dead bot is saved with Health=0/DeathTime>0; revive it instead of
+                    // spawning an entity that immediately dies again and disconnects.
+                    bot.setHealth(bot.getMaxHealth());
+                    bot.getFoodData().setFoodLevel(20);
+                    bot.getFoodData().setSaturation(5.0F);
+                    bot.deathTime = 0;
+                    bot.hurtTime = 0;
+                    bot.hurtDuration = 0;
+                    bot.fallDistance = 0.0F;
+                }
                 bot.absSnapTo(x, y, z, yaw, pitch);
 
                 // Bots have no client of their own. They only transmit waypoints, never receive them,

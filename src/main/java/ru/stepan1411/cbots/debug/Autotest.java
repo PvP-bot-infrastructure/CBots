@@ -72,6 +72,7 @@ public final class Autotest {
 
     private static boolean originalLocatorBar;
     private static boolean originalLoadSkins;
+    private static boolean originalBotCollision;
     private static int originalSpawnsPerTick;
     private static double originalMassSpawnOffset;
     private static int originalUseReleaseTicks;
@@ -191,6 +192,7 @@ public final class Autotest {
         CbotsSettings settings = CbotsSettings.get();
         originalLocatorBar = settings.isLocatorBar();
         originalLoadSkins = settings.isLoadSkins();
+        originalBotCollision = settings.isBotCollision();
         originalSpawnsPerTick = settings.getSpawnsPerTick();
         originalMassSpawnOffset = settings.getMassSpawnOffset();
         originalUseReleaseTicks = settings.getUseReleaseTicks();
@@ -205,6 +207,7 @@ public final class Autotest {
             CbotsSettings settings = CbotsSettings.get();
             settings.setLocatorBar(originalLocatorBar);
             settings.setLoadSkins(originalLoadSkins);
+            settings.setBotCollision(originalBotCollision);
             settings.setSpawnsPerTick(originalSpawnsPerTick);
             settings.setMassSpawnOffset(originalMassSpawnOffset);
             settings.setUseReleaseTicks(originalUseReleaseTicks);
@@ -292,6 +295,10 @@ public final class Autotest {
             check(CbotsSettings.get().getUseReleaseTicks() == 60, "use-release-ticks failed");
             runCommand(server, "cbot settings load-skins false");
             check(!CbotsSettings.get().isLoadSkins(), "load-skins false failed");
+            runCommand(server, "cbot settings bot-collision false");
+            check(!CbotsSettings.get().isBotCollision(), "bot-collision false failed");
+            runCommand(server, "cbot settings bot-collision true");
+            check(CbotsSettings.get().isBotCollision(), "bot-collision true failed");
             runCommand(server, "cbot info @a");
             runCommand(server, "cbot info " + botName);
             runCommand(server, "cbot slot " + botName + " 3");
@@ -310,6 +317,26 @@ public final class Autotest {
             runCommand(server, "cbot use " + botName + " stop");
             runCommand(server, "cbot use " + botName + " once");
             runCommand(server, "cbot use " + botName + " stop");
+        });
+
+        step("bot collision setting", server -> {
+            CbotsSettings.get().setBotCollision(false);
+            bot.setDeltaMovement(Vec3.ZERO);
+            target.setDeltaMovement(Vec3.ZERO);
+            bot.push(target);
+            check(bot.getDeltaMovement().lengthSqr() == 0.0D && target.getDeltaMovement().lengthSqr() == 0.0D,
+                    "disabled bot collision still pushed bots");
+
+            CbotsSettings.get().setBotCollision(true);
+            bot.setDeltaMovement(Vec3.ZERO);
+            target.setDeltaMovement(Vec3.ZERO);
+            bot.push(target);
+            check(bot.getDeltaMovement().lengthSqr() > 0.0D || target.getDeltaMovement().lengthSqr() > 0.0D,
+                    "enabled bot collision did not push bots");
+            bot.setDeltaMovement(Vec3.ZERO);
+            target.setDeltaMovement(Vec3.ZERO);
+            bot.teleportTo(startX, startY, startZ);
+            resetTarget();
         });
 
         step("movement start", server -> {
@@ -555,6 +582,26 @@ public final class Autotest {
 
         step("verify death disconnect", server -> {
             check(BotManager.getBot(prefix + "D") == null, "dead bot was not disconnected");
+        });
+
+        step("respawn after death", server -> {
+            String deathName = prefix + "D";
+            CbotPlayer revived = CbotApi.spawn(level, startX, startY, startZ, 0.0F, 0.0F, deathName);
+            check(revived != null, "revived bot is null");
+            check(revived.isAlive(), "revived bot is not alive");
+            check(revived.getHealth() > 0.0F, "revived bot has no health");
+            check(revived.deathTime == 0, "revived bot kept death animation time");
+            check(!revived.isDeadOrDying(), "revived bot is still dying");
+        });
+
+        waitTicks(5);
+
+        step("verify respawn after death", server -> {
+            String deathName = prefix + "D";
+            CbotPlayer revived = BotManager.getBot(deathName);
+            check(revived != null, "revived bot disconnected");
+            check(revived.isAlive(), "revived bot died after respawn");
+            check(!revived.isRemoved(), "revived bot was removed");
         });
 
         step("cleanup bots", server -> {

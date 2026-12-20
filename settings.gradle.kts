@@ -15,15 +15,24 @@ plugins {
 
 rootProject.name = "CBots"
 
+val unqualifiedRunRequested = gradle.startParameter.taskRequests.any { request ->
+    request.args.any { it == "runClient" || it == "runServer" }
+}
+
 stonecutter {
     create(rootProject) {
-        versions(
-                "1.21.11",
-                "26.1",
-                "26.2",
-                "26.3",
-                "26.4"
-        ).buildscript("build.fabric.gradle.kts")
+        if (unqualifiedRunRequested) {
+            // Bare runClient/runServer should launch only the active 26.3 version.
+            versions("26.3").buildscript("build.fabric.gradle.kts")
+        } else {
+            versions(
+                    "1.21.11",
+                    "26.1",
+                    "26.2",
+                    "26.3",
+                    "26.4"
+            ).buildscript("build.fabric.gradle.kts")
+        }
         vcsVersion = "26.3"
     }
 }

@@ -53,3 +53,16 @@ tasks.register("chiseledBuild") {
     description = "Builds jars for every supported Minecraft version."
     dependsOn(stonecutter.tasks.named("build").map { it.values })
 }
+
+// Bare `gradlew runClient` / `gradlew runServer` should launch only the active 26.3 version,
+// while `:1.21.11:runServer` etc. keep working as explicit version paths.
+tasks.register("runClient") {
+    group = "fabric"
+    description = "Runs the Minecraft client for 26.3"
+    dependsOn(":26.3:runClient")
+}
+tasks.register("runServer") {
+    group = "fabric"
+    description = "Runs the Minecraft server for 26.3"
+    dependsOn(":26.3:runServer")
+}

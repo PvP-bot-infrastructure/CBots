@@ -54,6 +54,7 @@ health, full hunger and an empty inventory.
 /cbot settings
 /cbot settings locator-bar <true|false>
 /cbot settings load-skins <true|false>
+/cbot settings bot-collision <true|false>
 /cbot settings spawns-per-tick <count>
 /cbot settings mass-spawn-offset <blocks>
 /cbot settings use-release-ticks <ticks>
@@ -66,6 +67,8 @@ Settings are stored per world in `<world>/cbots-settings.json` and saved immedia
   large groups; it no longer creates connections between every pair of bots.
 - `load-skins` (default `true`) - look up Mojang skins in the background. Bots spawn immediately
   with the default skin and update when their skin arrives. Disabling it skips HTTP requests.
+- `bot-collision` (default `true`) - whether bots collide with and push each other. Disable it to
+  let bots pass through each other; collisions with blocks, mobs and real players stay normal.
 - `spawns-per-tick` (default `10`) - how many queued bots are placed per server tick.
 - `mass-spawn-offset` (default `0.1`, max `10`) - maximum random horizontal offset in blocks for
   each bot spawned with `/cbot mass-spawn`. Set it to `0` to place the whole group on one spot.

@@ -490,6 +490,14 @@ public final class CbotPlayer extends ServerPlayer {
     }
 
     @Override
+    public void push(Entity entity) {
+        if (!CbotsSettings.get().isBotCollision() && entity instanceof CbotPlayer) {
+            return;
+        }
+        super.push(entity);
+    }
+
+    @Override
     public boolean canHarmPlayer(Player player) {
         // Bots are damageable even when the PvP game rule is disabled.
         return true;
