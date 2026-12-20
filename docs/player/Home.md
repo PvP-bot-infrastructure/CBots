@@ -16,7 +16,7 @@ Bots are fully server-side. Players do not need to install anything.
 
 ## Requirements
 
-- Minecraft **26.3**
+- Minecraft **1.21.11 – 26.4.1**
 - Fabric Loader + Fabric API on the server
 - Permission level 2 (gamemasters / OP) to use `/cbot`
 

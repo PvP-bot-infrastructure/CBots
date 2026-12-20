@@ -103,31 +103,31 @@ public final class CbotCommand {
                                 (node, target) -> node.executes(context -> remove(context, target))))
                         .then(withBotTargets(Commands.literal("attack"), (node, target) -> {
                             node.then(Commands.literal("once")
-                                    .executes(context -> setAttack(context, target, ActionMode.ONCE, null)));
+                                    .executes(context -> setAttack(context, target, ActionMode.ONCE, -1.0F)));
                             node.then(Commands.literal("interval")
                                     .executes(context -> setAttack(context, target, ActionMode.INTERVAL, 1.0F))
                                     .then(Commands.argument("seconds", FloatArgumentType.floatArg(0.05F, 3600.0F))
                                             .executes(context -> setAttack(context, target, ActionMode.INTERVAL,
                                                     FloatArgumentType.getFloat(context, "seconds")))));
                             node.then(Commands.literal("constantly")
-                                    .executes(context -> setAttack(context, target, ActionMode.CONSTANTLY, null)));
+                                    .executes(context -> setAttack(context, target, ActionMode.CONSTANTLY, -1.0F)));
                             node.then(Commands.literal("smash")
                                     .executes(context -> smash(context, target)));
                             node.then(Commands.literal("stop")
-                                    .executes(context -> setAttack(context, target, ActionMode.STOP, null)));
+                                    .executes(context -> setAttack(context, target, ActionMode.STOP, -1.0F)));
                         }))
                         .then(withBotTargets(Commands.literal("use"), (node, target) -> {
                             node.then(Commands.literal("once")
-                                    .executes(context -> setUse(context, target, ActionMode.ONCE, null)));
+                                    .executes(context -> setUse(context, target, ActionMode.ONCE, -1.0F)));
                             node.then(Commands.literal("interval")
                                     .executes(context -> setUse(context, target, ActionMode.INTERVAL, 1.0F))
                                     .then(Commands.argument("seconds", FloatArgumentType.floatArg(0.05F, 3600.0F))
                                             .executes(context -> setUse(context, target, ActionMode.INTERVAL,
                                                     FloatArgumentType.getFloat(context, "seconds")))));
                             node.then(Commands.literal("constantly")
-                                    .executes(context -> setUse(context, target, ActionMode.CONSTANTLY, null)));
+                                    .executes(context -> setUse(context, target, ActionMode.CONSTANTLY, -1.0F)));
                             node.then(Commands.literal("stop")
-                                    .executes(context -> setUse(context, target, ActionMode.STOP, null)));
+                                    .executes(context -> setUse(context, target, ActionMode.STOP, -1.0F)));
                         }))
                         .then(withBotTargets(Commands.literal("walk"), (node, target) -> {
                             node.then(walkDirection("forward", WalkDirection.FORWARD, target));
@@ -147,7 +147,7 @@ public final class CbotCommand {
                         .then(withBotTargets(Commands.literal("rotate"), (node, target) ->
                                 node.then(Commands.argument("yaw", FloatArgumentType.floatArg(-180.0F, 180.0F))
                                         .executes(context -> rotate(context, target,
-                                                FloatArgumentType.getFloat(context, "yaw"), null))
+                                                FloatArgumentType.getFloat(context, "yaw"), Float.NaN))
                                         .then(Commands.argument("pitch", FloatArgumentType.floatArg(-90.0F, 90.0F))
                                                 .executes(context -> rotate(context, target,
                                                         FloatArgumentType.getFloat(context, "yaw"),
@@ -448,10 +448,10 @@ public final class CbotCommand {
     }
 
     private static int setAttack(CommandContext<CommandSourceStack> context, BotTarget target,
-                                 ActionMode mode, Float seconds) throws CommandSyntaxException {
+                                 ActionMode mode, float seconds) throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
         List<CbotPlayer> bots = target.resolve(context);
-        float interval = seconds == null ? 0.0F : seconds;
+        float interval = seconds < 0.0F ? 0.0F : seconds;
 
         for (CbotPlayer bot : bots) {
             bot.setAttackMode(mode, interval);
@@ -485,10 +485,10 @@ public final class CbotCommand {
     }
 
     private static int setUse(CommandContext<CommandSourceStack> context, BotTarget target,
-                              ActionMode mode, Float seconds) throws CommandSyntaxException {
+                              ActionMode mode, float seconds) throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
         List<CbotPlayer> bots = target.resolve(context);
-        float interval = seconds == null ? 0.0F : seconds;
+        float interval = seconds < 0.0F ? 0.0F : seconds;
 
         for (CbotPlayer bot : bots) {
             bot.setUseMode(mode, interval);
@@ -590,13 +590,13 @@ public final class CbotCommand {
         return bots.size();
     }
 
-    private static int rotate(CommandContext<CommandSourceStack> context, BotTarget target, float yaw, Float pitch)
+    private static int rotate(CommandContext<CommandSourceStack> context, BotTarget target, float yaw, float pitch)
             throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
         List<CbotPlayer> bots = target.resolve(context);
 
         for (CbotPlayer bot : bots) {
-            bot.rotate(yaw, pitch == null ? bot.getXRot() : pitch);
+            bot.rotate(yaw, Float.isNaN(pitch) ? bot.getXRot() : pitch);
         }
 
         source.sendSuccess(() -> Component.literal("Rotated " + bots.size() + " bot(s) to yaw " + yaw + "."), true);
@@ -632,3 +632,4 @@ public final class CbotCommand {
         return bots.size();
     }
 }
+

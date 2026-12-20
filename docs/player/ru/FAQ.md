@@ -66,7 +66,7 @@
 
 ## Какая версия Minecraft требуется?
 
-Minecraft **26.3** с загрузчиком Fabric и API Fabric на сервере.
+Minecraft **1.21.11 – 26.4.1** с загрузчиком Fabric и API Fabric на сервере.
 
 ## Где документация по API?
 

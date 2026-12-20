@@ -1,7 +1,7 @@
 # CBots
 
-Server-side fake players for Minecraft **26.3** (Fabric), working both on dedicated servers and in
-singleplayer integrated servers. Bots are real `ServerPlayer` entities
+Server-side fake players for Minecraft **1.21.11 – 26.4.1** (Fabric), working both on dedicated
+servers and in singleplayer integrated servers. Bots are real `ServerPlayer` entities
 without a network connection: health, hunger, inventory, fall damage, knockback, death drops, mace
 smash and spear kinetic damage. Every outbound packet is discarded, so they stay lightweight.
 No client mod required; commands require permission level 2.
@@ -168,9 +168,30 @@ reference.
 
 ## Requirements
 
-- Minecraft 26.3
+- Minecraft 1.21.11, 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4 or 26.4.1
 - Fabric Loader
 - Fabric API
+- Java 21 for 1.21.11, Java 25 for 26.x (Gradle selects the toolchain per version)
+
+## Building
+
+The project uses [Stonecutter](https://stonecutter.kikugie.dev/) and keeps one source tree for every
+supported Minecraft version. Build one version with its project path:
+
+```text
+gradlew :1.21.11:build
+gradlew :26.4.1:build
+```
+
+Build every supported version at once:
+
+```text
+gradlew chiseledBuild
+```
+
+Run a specific version's client or server with `:1.21.11:runClient`, `:26.4.1:runServer`, etc.
+The active version for IDE work and a bare `gradlew build` is set on the
+`stonecutter active "26.3"` line in `stonecutter.gradle.kts`.
 
 Bots are saved like normal players and disconnect one second after death. Kinetic spear damage
 needs speed above the spear's threshold — sprint toward the target and keep it in range.

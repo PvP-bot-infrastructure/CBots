@@ -66,7 +66,7 @@ you can start walking with `/cbot walk` and attack at the same time.
 
 ## What Minecraft version is required?
 
-Minecraft **26.3** with Fabric Loader and Fabric API on the server.
+Minecraft **1.21.11 – 26.4.1** with Fabric Loader and Fabric API on the server.
 
 ## Where is the API documentation?
 

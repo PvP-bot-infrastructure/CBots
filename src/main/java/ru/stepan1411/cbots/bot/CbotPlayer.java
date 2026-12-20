@@ -8,7 +8,6 @@ import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stat;
-import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
@@ -259,7 +258,7 @@ public final class CbotPlayer extends ServerPlayer {
         }
 
         // The client sends ServerboundPunchPacket after an attack click, even when it misses.
-        this.swing(InteractionHand.MAIN_HAND, mainHand.getAttackAnimation(), false);
+        this.swingAttackAnimation(InteractionHand.MAIN_HAND, mainHand);
         this.resetAttackStrengthTicker();
     }
 
@@ -412,12 +411,29 @@ public final class CbotPlayer extends ServerPlayer {
         // Food, potions, bows, shields etc. return CONSUME/SUCCESS_SERVER with different sources,
         // so they no longer play a fake attack animation.
         if (result instanceof InteractionResult.Success success && success.shouldSwing()) {
-            this.swingAndResetAttackStrength(
+            this.swingInteractAnimation(
                     hand,
-                    stack.getInteractAnimation(),
+                    stack,
                     success.swingSource() != InteractionResult.SwingSource.PREDICTED
             );
         }
+    }
+
+    private void swingAttackAnimation(InteractionHand hand, ItemStack stack) {
+        //? if >=26.3 {
+        this.swing(hand, stack.getAttackAnimation(), false);
+        //?} else {
+        /*this.swing(hand);
+        *///?}
+    }
+
+    private void swingInteractAnimation(InteractionHand hand, ItemStack stack, boolean broadcast) {
+        //? if >=26.3 {
+        this.swingAndResetAttackStrength(hand, stack.getInteractAnimation(), broadcast);
+        //?} else {
+        /*this.swing(hand);
+        this.resetAttackStrengthTicker();
+        *///?}
     }
 
     @Override
@@ -454,13 +470,6 @@ public final class CbotPlayer extends ServerPlayer {
         this.setPermanentlyInvulnerable(false);
         this.getAbilities().invulnerable = false;
         return super.hurtServer(level, source, amount);
-    }
-
-    @Override
-    public boolean isInvulnerableTo(ServerLevel level, DamageSource source) {
-        // ServerPlayer treats a player as invulnerable until the client reports that it loaded.
-        // A fake client never sends that packet, so fall back to the normal entity check.
-        return this.isInvulnerable() && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY);
     }
 
     @Override
@@ -612,7 +621,7 @@ public final class CbotPlayer extends ServerPlayer {
         // fall bonus, exactly like falling five blocks.
         this.fallDistance = Math.max(this.fallDistance, 5.0D);
         this.attack(target);
-        this.swing(InteractionHand.MAIN_HAND, mainHand.getAttackAnimation(), false);
+        this.swingAttackAnimation(InteractionHand.MAIN_HAND, mainHand);
         this.resetAttackStrengthTicker();
         return true;
     }
