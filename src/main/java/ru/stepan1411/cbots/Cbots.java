@@ -6,6 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import ru.stepan1411.cbots.bot.BotManager;
 import ru.stepan1411.cbots.command.CbotCommand;
+import ru.stepan1411.cbots.debug.Autotest;
 import ru.stepan1411.cbots.settings.CbotsSettings;
 import ru.stepan1411.cbots.stats.StatsReporter;
 
@@ -20,5 +21,6 @@ public class Cbots implements ModInitializer {
         BotManager.init();
         StatsReporter.init();
         CommandRegistrationCallback.EVENT.register(CbotCommand::register);
+        Autotest.init();
     }
 }

@@ -98,6 +98,15 @@ While a bot is using an item, its movement input and sprinting follow the item's
 component, exactly like a real client. Shields, food, potions and bows slow the bot to 20% and
 stop sprinting; kinetic weapons (spears) keep full speed so they can build kinetic damage.
 
+### Debug autotest
+
+Start the server with `-Dcbot-debug-autotest=true` (or the `cbot-debug-autotest=true` environment
+variable) to run a built-in smoke test of all bot mechanics: spawning, commands/settings,
+movement, inventory, attacks, mace smash, food, bow release, player data persistence, series
+spawning and death disconnect. The test builds a temporary platform at Y=100, logs `PASS`/`FAIL`
+lines to the server console and writes the full report to `cbot-autotest.log` in the server
+directory, then stops the server automatically.
+
 ### Skins
 
 A bot automatically uses the skin of the Minecraft account with the same name:
