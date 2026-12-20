@@ -10,9 +10,11 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
@@ -21,6 +23,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.Holder;
 import net.minecraft.core.UUIDUtil;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
@@ -35,6 +38,8 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.server.players.NameAndId;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attribute;
@@ -43,6 +48,8 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.phys.Vec3;
 import ru.stepan1411.cbots.Cbots;
 import ru.stepan1411.cbots.mixin.PlayerAccessor;
@@ -63,6 +70,7 @@ public final class BotManager {
      * {@code /cbot settings spawns-per-tick}.
      */
     private static final Deque<Runnable> SPAWN_QUEUE = new ArrayDeque<>();
+    private static final Map<CbotPlayer, ServerLevel> WAYPOINT_LEVELS = new IdentityHashMap<>();
 
     private BotManager() {
     }
@@ -72,6 +80,7 @@ public final class BotManager {
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             BOTS.clear();
             SPAWN_QUEUE.clear();
+            WAYPOINT_LEVELS.clear();
         });
     }
 
@@ -84,19 +93,26 @@ public final class BotManager {
                                     float yaw, float pitch, String name,
                                     Consumer<CbotPlayer> onSpawn, Consumer<String> onFailure) {
         SPAWN_QUEUE.addLast(() -> {
+            CbotPlayer bot;
             try {
-                CbotPlayer bot = spawn(level, x, y, z, yaw, pitch, name);
-                if (onSpawn != null) {
-                    onSpawn.accept(bot);
-                }
+                bot = spawn(level, x, y, z, yaw, pitch, name);
             } catch (IllegalArgumentException | IllegalStateException exception) {
                 if (onFailure != null) {
                     onFailure.accept(name + ": " + exception.getMessage());
                 }
+                return;
             } catch (RuntimeException exception) {
                 Cbots.LOGGER.error("Failed to spawn bot {}", name, exception);
                 if (onFailure != null) {
                     onFailure.accept(name + ": " + exception);
+                }
+                return;
+            }
+            if (onSpawn != null) {
+                try {
+                    onSpawn.accept(bot);
+                } catch (RuntimeException exception) {
+                    Cbots.LOGGER.error("Spawn callback failed for {}", name, exception);
                 }
             }
         });
@@ -131,36 +147,65 @@ public final class BotManager {
         GameProfile profile = new GameProfile(baseProfile.id(), baseProfile.name(), new PropertyMap(properties));
 
         CbotPlayer bot = new CbotPlayer(server, level, profile);
-        bot.absSnapTo(x, y, z, yaw, pitch);
+        boolean restored;
+        try {
+            try (ProblemReporter.ScopedCollector collector =
+                         new ProblemReporter.ScopedCollector(bot.problemPath(), Cbots.LOGGER)) {
+                Optional<ValueInput> saved = server.getPlayerList()
+                        .loadPlayerData(new NameAndId(profile.id(), profile.name()))
+                        .map(tag -> TagValueInput.create(collector, server.registryAccess(), tag));
+                restored = saved.isPresent();
+                saved.ifPresent(bot::load);
+                bot.absSnapTo(x, y, z, yaw, pitch);
 
-        // Bots have no client of their own. They only transmit waypoints, never receive them,
-        // so the waypoint manager stays linear even with hundreds of bots.
-        applyWaypoints(bot);
+                // Bots have no client of their own. They only transmit waypoints, never receive them,
+                // so the waypoint manager stays linear even with hundreds of bots.
+                applyWaypoints(bot);
 
-        server.getPlayerList().placeNewPlayer(
-                new FakeConnection(),
-                bot,
-                CommonListenerCookie.createInitial(profile, false)
-        );
+                server.getPlayerList().placeNewPlayer(
+                        new FakeConnection(),
+                        bot,
+                        CommonListenerCookie.createInitial(profile, false)
+                );
+                saved.ifPresent(valueInput -> {
+                    bot.loadAndSpawnEnderPearls(valueInput);
+                    bot.loadAndSpawnParentVehicle(valueInput);
+                });
+            }
 
-        // Force a clean survival bot regardless of the server's default game mode.
-        bot.setGameMode(GameType.SURVIVAL);
-        bot.setPermanentlyInvulnerable(false);
-        bot.getAbilities().invulnerable = false;
-        bot.getAbilities().flying = false;
-        bot.setHealth(bot.getMaxHealth());
-        bot.getFoodData().setFoodLevel(20);
-        bot.getFoodData().setSaturation(5.0F);
-        bot.getInventory().clearContent();
+            if (!restored) {
+                // Force a clean survival bot regardless of the server's default game mode.
+                bot.setGameMode(GameType.SURVIVAL);
+                bot.setPermanentlyInvulnerable(false);
+                bot.getAbilities().invulnerable = false;
+                bot.getAbilities().flying = false;
+                bot.setHealth(bot.getMaxHealth());
+                bot.getFoodData().setFoodLevel(20);
+                bot.getFoodData().setSaturation(5.0F);
+                bot.getInventory().clearContent();
+            }
 
-        BOTS.put(key, bot);
-        Cbots.LOGGER.info("Spawned bot {} at ({}, {}, {}) with skin={}", name, x, y, z, skin != null);
-        StatsReporter.requestHeartbeat();
+            BOTS.put(key, bot);
+            Cbots.LOGGER.info("Spawned bot {} at ({}, {}, {}) with skin={} restored={}",
+                    name, x, y, z, skin != null, restored);
+            StatsReporter.requestHeartbeat();
 
-        if (loadSkins && skin == null) {
-            loadSkinAsync(bot, name);
+            if (loadSkins && skin == null) {
+                loadSkinAsync(bot, name);
+            }
+            return bot;
+        } catch (RuntimeException | Error exception) {
+            BOTS.remove(key, bot);
+            WAYPOINT_LEVELS.remove(bot);
+            if (server.getPlayerList().getPlayer(bot.getUUID()) == bot) {
+                try {
+                    server.getPlayerList().remove(bot);
+                } catch (RuntimeException ignored) {
+                    // Best-effort cleanup of a partially spawned bot.
+                }
+            }
+            throw exception;
         }
-        return bot;
     }
 
     /** Loads the skin off the server thread and applies it to the already spawned bot. */
@@ -386,12 +431,23 @@ public final class BotManager {
     private static void updateWaypointTracking() {
         boolean enabled = CbotsSettings.get().isLocatorBar();
         for (CbotPlayer bot : BOTS.values()) {
-            var manager = bot.level().getWaypointManager();
+            ServerLevel currentLevel = bot.level();
+            ServerLevel trackedLevel = WAYPOINT_LEVELS.get(bot);
+            if (trackedLevel != null && trackedLevel != currentLevel) {
+                trackedLevel.getWaypointManager().removePlayer(bot);
+                WAYPOINT_LEVELS.remove(bot);
+            }
+
+            var manager = currentLevel.getWaypointManager();
             boolean tracked = manager.transmitters().contains(bot);
             if (enabled && !tracked && bot.isTransmittingWaypoint()) {
                 manager.trackWaypoint(bot);
+                WAYPOINT_LEVELS.put(bot, currentLevel);
             } else if (!enabled && tracked) {
                 manager.untrackWaypoint(bot);
+                WAYPOINT_LEVELS.remove(bot);
+            } else if (tracked) {
+                WAYPOINT_LEVELS.put(bot, currentLevel);
             }
         }
     }
@@ -405,11 +461,16 @@ public final class BotManager {
 
     private static void disconnect(CbotPlayer bot, String reason) {
         String key = bot.getBotName().toLowerCase(Locale.ROOT);
-        bot.level().getWaypointManager().removePlayer(bot);
+        ServerLevel trackedLevel = WAYPOINT_LEVELS.remove(bot);
+        ServerLevel currentLevel = bot.level();
+        if (trackedLevel != null && trackedLevel != currentLevel) {
+            trackedLevel.getWaypointManager().removePlayer(bot);
+        }
+        currentLevel.getWaypointManager().removePlayer(bot);
         BOTS.remove(key, bot);
         StatsReporter.requestHeartbeat();
 
-        MinecraftServer server = bot.level().getServer();
+        MinecraftServer server = currentLevel.getServer();
         if (server.getPlayerList().getPlayer(bot.getUUID()) == null) {
             return;
         }

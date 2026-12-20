@@ -19,10 +19,10 @@ stonecutter {
     create(rootProject) {
         versions(
                 "1.21.11",
-                "26.1", "26.1.1", "26.1.2",
+                "26.1",
                 "26.2",
                 "26.3",
-                "26.4", "26.4.1"
+                "26.4"
         ).buildscript("build.fabric.gradle.kts")
         vcsVersion = "26.3"
     }

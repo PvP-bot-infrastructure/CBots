@@ -10,9 +10,12 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -38,17 +41,20 @@ public final class CbotCommand {
      * clients during configuration.
      */
     private static final String[] SELECTORS = {"@a", "@p", "@r"};
+    private static final int MAX_SPAWN_COUNT = 1000;
 
     private static final DynamicCommandExceptionType NO_BOTS = new DynamicCommandExceptionType(
             selector -> Component.literal("No bots matched " + selector + ".")
     );
 
-    private static final SuggestionProvider<CommandSourceStack> BOT_NAMES = (context, builder) -> {
+    private static final SuggestionProvider<CommandSourceStack> BOT_NAMES = (context, builder) -> suggestBotNames(builder);
+
+    private static CompletableFuture<Suggestions> suggestBotNames(SuggestionsBuilder builder) {
         for (CbotPlayer bot : BotManager.getBots()) {
             builder.suggest(bot.getBotName());
         }
         return builder.buildFuture();
-    };
+    }
 
     @FunctionalInterface
     private interface BotTarget {
@@ -71,11 +77,11 @@ public final class CbotCommand {
                         .then(Commands.literal("spawn")
                                 .then(Commands.argument("name", StringArgumentType.word())
                                         .executes(CbotCommand::spawn)
-                                        .then(Commands.argument("count", IntegerArgumentType.integer(1))
+                                        .then(Commands.argument("count", IntegerArgumentType.integer(1, MAX_SPAWN_COUNT))
                                                 .executes(CbotCommand::spawnMany))))
                         .then(Commands.literal("mass-spawn")
                                 .then(Commands.argument("name", StringArgumentType.word())
-                                        .then(Commands.argument("count", IntegerArgumentType.integer(1))
+                                        .then(Commands.argument("count", IntegerArgumentType.integer(1, MAX_SPAWN_COUNT))
                                                 .executes(CbotCommand::massSpawn))))
                         .then(Commands.literal("settings")
                                 .executes(CbotCommand::settings)
@@ -97,8 +103,15 @@ public final class CbotCommand {
                                 .then(Commands.literal("mass-spawn-offset")
                                         .executes(context -> showSetting(context, "mass-spawn-offset",
                                                 String.valueOf(CbotsSettings.get().getMassSpawnOffset())))
-                                        .then(Commands.argument("value", FloatArgumentType.floatArg(0.0F))
-                                                .executes(CbotCommand::setMassSpawnOffset))))
+                                        .then(Commands.argument("value",
+                                                        FloatArgumentType.floatArg(0.0F, (float) CbotsSettings.MAX_MASS_SPAWN_OFFSET))
+                                                .executes(CbotCommand::setMassSpawnOffset)))
+                                .then(Commands.literal("use-release-ticks")
+                                        .executes(context -> showSetting(context, "use-release-ticks",
+                                                String.valueOf(CbotsSettings.get().getUseReleaseTicks())))
+                                        .then(Commands.argument("value",
+                                                        IntegerArgumentType.integer(0, CbotsSettings.MAX_USE_RELEASE_TICKS))
+                                                .executes(CbotCommand::setUseReleaseTicks))))
                         .then(withBotTargets(Commands.literal("remove"),
                                 (node, target) -> node.executes(context -> remove(context, target))))
                         .then(withBotTargets(Commands.literal("attack"), (node, target) -> {
@@ -368,6 +381,8 @@ public final class CbotCommand {
                 + settings.getSpawnsPerTick()), false);
         source.sendSuccess(() -> Component.literal("  mass-spawn-offset = "
                 + settings.getMassSpawnOffset()), false);
+        source.sendSuccess(() -> Component.literal("  use-release-ticks = "
+                + settings.getUseReleaseTicks()), false);
         return 1;
     }
 
@@ -421,6 +436,15 @@ public final class CbotCommand {
         CbotsSettings.get().setMassSpawnOffset(value);
         source.sendSuccess(() -> Component.literal("mass-spawn-offset = "
                 + CbotsSettings.get().getMassSpawnOffset()), true);
+        return 1;
+    }
+
+    private static int setUseReleaseTicks(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
+        int value = IntegerArgumentType.getInteger(context, "value");
+        CbotsSettings.get().setUseReleaseTicks(value);
+        source.sendSuccess(() -> Component.literal("use-release-ticks = "
+                + CbotsSettings.get().getUseReleaseTicks()), true);
         return 1;
     }
 

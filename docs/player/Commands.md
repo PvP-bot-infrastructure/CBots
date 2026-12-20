@@ -31,10 +31,11 @@ Creates a bot at your position and rotation. Names must be 1–16 characters: le
 underscore, and must not be used by another player or bot.
 
 With `count`, a numbered series is created by appending `1`, `2`, ... to the name:
-`/cbot spawn bot_ 10` creates `bot_1` ... `bot_10`. Series spawns — both `spawn <name> <count>`
-and `mass-spawn <name> <count>` — give every bot a random horizontal offset of up to
-`mass-spawn-offset` (default `0.1`) blocks so a large group does not end up on exactly the same
-position. Set it to `0` to spawn the whole series on one spot.
+`/cbot spawn bot_ 10` creates `bot_1` ... `bot_10`. `count` is limited to `1000` bots per command.
+Series spawns — both `spawn <name> <count>` and `mass-spawn <name> <count>` — give every bot a
+random horizontal offset of up to `mass-spawn-offset` (default `0.1`, max `10`) blocks so a large
+group does not end up on exactly the same position. Set it to `0` to spawn the whole series on one
+spot.
 
 Skins are resolved in the background; a bot spawns immediately with the default skin and is updated
 when its skin arrives. Up to `spawns-per-tick` bots (default `10`) are placed per server tick, so
@@ -42,7 +43,10 @@ even very large groups do not stall the server. Set `/cbot settings load-skins f
 lookups. By default bots do not participate in the locator bar, which keeps the waypoint system
 cheap for large groups.
 
-Bots spawn as survival players with full health, full hunger and an empty inventory.
+If the world already has saved player data for the bot's name/UUID in `playerdata`, that data is
+loaded first (inventory, health, food, effects and other player state); the bot still appears at
+the spawn position and rotation. Without saved data, bots spawn as survival players with full
+health, full hunger and an empty inventory.
 
 ## Settings
 
@@ -52,6 +56,7 @@ Bots spawn as survival players with full health, full hunger and an empty invent
 /cbot settings load-skins <true|false>
 /cbot settings spawns-per-tick <count>
 /cbot settings mass-spawn-offset <blocks>
+/cbot settings use-release-ticks <ticks>
 ```
 
 Settings are stored per world in `<world>/cbots-settings.json` and saved immediately:
@@ -62,8 +67,11 @@ Settings are stored per world in `<world>/cbots-settings.json` and saved immedia
 - `load-skins` (default `true`) - look up Mojang skins in the background. Bots spawn immediately
   with the default skin and update when their skin arrives. Disabling it skips HTTP requests.
 - `spawns-per-tick` (default `10`) - how many queued bots are placed per server tick.
-- `mass-spawn-offset` (default `0.1`) - maximum random horizontal offset in blocks for each bot
-  spawned with `/cbot mass-spawn`. Set it to `0` to place the whole group on one spot.
+- `mass-spawn-offset` (default `0.1`, max `10`) - maximum random horizontal offset in blocks for
+  each bot spawned with `/cbot mass-spawn`. Set it to `0` to place the whole group on one spot.
+- `use-release-ticks` (default `60`, `0` disables auto-release) - how many ticks the bot holds a
+  right-click item before releasing it (bow shot, shield lowered and so on). Items that finish
+  earlier, such as food, stop on their own.
 
 ## Remove
 
@@ -102,7 +110,8 @@ The bot never turns or walks by itself. Aim it first with `/cbot rotate`.
 ```
 
 Right click: eat, drink, shoot, block with a shield, place a block and so on. While the bot is
-using an item it does not attack. `stop` also cancels the current use.
+using an item it does not attack. Hold items are released automatically after `use-release-ticks`
+ticks (default `60`; `0` disables auto-release). `stop` also cancels the current use.
 
 ## Walk
 

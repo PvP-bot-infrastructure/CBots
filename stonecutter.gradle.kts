@@ -33,6 +33,17 @@ stonecutter parameters {
         string(current.parsed >= "26.4") {
             replace("Commands.LEVEL_GAMEMASTERS",
                     "net.minecraft.commands.CommandPermissionLevels.LEVEL_GAMEMASTERS")
+            replace("com.mojang.brigadier.arguments.FloatArgumentType",
+                    "net.minecraft.commands.arguments.FloatArgument")
+            replace("FloatArgumentType", "FloatArgument")
+            replace("com.mojang.brigadier.arguments.IntegerArgumentType",
+                    "net.minecraft.commands.arguments.IntegerArgument")
+            replace("IntegerArgumentType", "IntegerArgument")
+            replace("com.mojang.brigadier.arguments.StringArgumentType",
+                    "net.minecraft.commands.arguments.StringArgument")
+            replace("StringArgumentType", "StringArgument")
+            replace("private static final SuggestionProvider<CommandSourceStack> BOT_NAMES = (context, builder) -> suggestBotNames(builder);",
+                    "private static final SuggestionProvider<CommandSourceStack> BOT_NAMES = net.minecraft.commands.suggestions.SuggestionProviders.serverOnly((server, context, builder) -> suggestBotNames(builder));")
         }
     }
 }

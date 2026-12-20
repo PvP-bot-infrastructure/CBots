@@ -52,8 +52,10 @@ Equipment slots:
 
 ## Inventory behaviour
 
-- Bots spawn with an empty inventory.
+- Without saved player data, bots spawn with an empty inventory; saved inventories are restored
+  when a bot with the same name is spawned.
 - They have a normal 36-slot inventory and can pick up items.
 - Items keep attributes, durability and enchantments.
-- Inventories are saved when the bot disconnects, like a normal player.
+- Inventories are saved when the bot disconnects and restored the next time a bot with the same
+  name is spawned, like normal player data.
 - Bots have hunger and can eat with [`/cbot use`](Combat.md#use-items).

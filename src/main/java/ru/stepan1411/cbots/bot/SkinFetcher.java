@@ -36,6 +36,7 @@ public final class SkinFetcher {
     private static final String TEXTURES = "textures";
 
     private static final Map<String, Property> CACHE = new ConcurrentHashMap<>();
+    private static final Map<String, CompletableFuture<Property>> PENDING = new ConcurrentHashMap<>();
 
     /** Used for background lookups; never do HTTP on the server thread. */
     private static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(8, runnable -> {
@@ -86,11 +87,28 @@ public final class SkinFetcher {
             return CompletableFuture.completedFuture(cached);
         }
 
-        return CompletableFuture.supplyAsync(() -> {
-            Property fetched = fetch(name);
-            store(key, fetched);
-            return fetched;
-        }, EXECUTOR);
+        CompletableFuture<Property> created = new CompletableFuture<>();
+        CompletableFuture<Property> existing = PENDING.putIfAbsent(key, created);
+        if (existing != null) {
+            return existing;
+        }
+        try {
+            EXECUTOR.execute(() -> {
+                try {
+                    Property fetched = fetch(name);
+                    store(key, fetched);
+                    created.complete(fetched);
+                } catch (Throwable throwable) {
+                    created.completeExceptionally(throwable);
+                } finally {
+                    PENDING.remove(key, created);
+                }
+            });
+        } catch (RuntimeException exception) {
+            PENDING.remove(key, created);
+            created.completeExceptionally(exception);
+        }
+        return created;
     }
 
     /** Resolves several names in parallel without blocking the caller. */

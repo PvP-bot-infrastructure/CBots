@@ -14,9 +14,11 @@ Yes. Bots occupy player slots, just like real players.
 
 ## Are bots saved?
 
-Yes. A bot's inventory, position, health and other data are saved when it disconnects, the same
-way as for a normal player. If a bot dies, it disconnects after one second and does not respawn
-by itself.
+Yes. Bots are saved to the world's `playerdata` when they disconnect, like normal players. When a
+bot with the same name is spawned again, its saved inventory, health, food, effects and other
+player data are loaded first; the bot is still placed at the requested spawn position and
+rotation. If there is no saved data, a fresh survival bot is created. A dead bot disconnects after
+one second and does not respawn by itself.
 
 ## How do I make a bot look at something?
 

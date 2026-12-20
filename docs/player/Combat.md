@@ -42,6 +42,8 @@ Kinetic damage needs speed above the spear threshold, so the bot has to be sprin
 - The bot cannot attack while eating or drinking.
 - `/cbot use <bot> stop` cancels the current use.
 - `constantly` repeats the use every 4 ticks, like holding right click in the client.
+- Hold items (bows, crossbows, shields, spyglasses, ...) are released after `use-release-ticks`
+  ticks (`/cbot settings use-release-ticks`, default `60`, `0` disables auto-release).
 
 ## Armor and held items
 

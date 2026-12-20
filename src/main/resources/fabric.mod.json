@@ -7,7 +7,7 @@
   "authors": [],
   "contact": {},
   "license": "All-Rights-Reserved",
-  "icon": "assets/cbots/icon.png",
+  "icon": "assets/cbots/cbots-logo.webp",
   "environment": "*",
   "entrypoints": {
     "fabric-datagen": [
@@ -18,11 +18,7 @@
     ]
   },
   "mixins": [
-    "cbots.mixins.json",
-    {
-      "config": "cbots.client.mixins.json",
-      "environment": "client"
-    }
+    "cbots.mixins.json"
   ],
   "depends": {
     "fabricloader": ">=${loader_version}",

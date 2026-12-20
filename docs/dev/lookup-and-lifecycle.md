@@ -42,7 +42,9 @@ public static CbotPlayer spawn(ServerLevel level, double x, double y, double z,
 - Names must match `[A-Za-z0-9_]{1,16}` and be unique across players and bots.
 - `spawn` throws `IllegalArgumentException` for an invalid name and `IllegalStateException` when
   the name is already taken.
-- Spawned bots are survival players with full health, food and an empty inventory.
+- Spawned bots are survival players with full health, food and an empty inventory when no saved
+  playerdata exists; existing playerdata (inventory, health, food, effects, ...) is loaded first.
+  The bot is still placed at the requested spawn position and rotation.
 
 ---
 

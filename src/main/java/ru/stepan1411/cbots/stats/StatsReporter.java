@@ -67,6 +67,7 @@ public final class StatsReporter {
     private static void onServerStarted(MinecraftServer server) {
         serverId = loadOrCreateId();
         activeServer = server;
+        WARNED.set(false);
         IMMEDIATE_PENDING.set(false);
         Cbots.LOGGER.info("Anonymous stats enabled (id {}). Disable with -Dcbots.stats.disabled=true", serverId);
 
@@ -171,12 +172,15 @@ public final class StatsReporter {
                 .connectTimeout(Duration.ofSeconds(5))
                 .build();
         try {
-            currentClient.send(request(body), HttpResponse.BodyHandlers.discarding());
-        } catch (IOException exception) {
+            currentClient.sendAsync(request(body), HttpResponse.BodyHandlers.discarding())
+                    .whenComplete((response, error) -> {
+                        if (error != null) {
+                            debug("Anonymous stats offline heartbeat failed: " + error.getMessage());
+                        }
+                        currentClient.shutdownNow();
+                    });
+        } catch (RuntimeException exception) {
             debug("Anonymous stats offline heartbeat failed: " + exception.getMessage());
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-        } finally {
             currentClient.shutdownNow();
         }
     }

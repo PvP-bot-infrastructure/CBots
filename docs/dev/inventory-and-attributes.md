@@ -12,7 +12,7 @@ public static void useWithSlot(CbotPlayer bot, int slot)
 
 | Method | Description |
 | --- | --- |
-| `selectSlot(bot, slot)` | Selects hotbar slot `0-8`. Only changes the selection; item attribute modifiers update on the next tick, like a real hotbar key. |
+| `selectSlot(bot, slot)` | Selects hotbar slot `0-8` (throws `IllegalArgumentException` outside that range). Only changes the selection; item attribute modifiers update on the next tick, like a real hotbar key. |
 | `swapHands(bot)` | Swaps main and off hand exactly like the vanilla `SWAP_ITEM_WITH_OFFHAND` action, then refreshes attributes immediately. |
 | `applyEquipmentChanges(bot)` | Forces vanilla equipment detection now: item attribute modifiers, enchantment location effects and the equipment packet. |
 | `attackWithSlot(bot, slot)` | `selectSlot` + `applyEquipmentChanges` + `attack`, all in one call. |

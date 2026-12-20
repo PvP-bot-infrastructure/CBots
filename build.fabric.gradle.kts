@@ -42,19 +42,27 @@ java {
 tasks {
     processResources {
         val modVersion = project.version.toString()
-        val minecraftVersion = sc.current.version
+        val minecraftCompat = sc.properties["mod.mc_compat"].toString()
         val loaderVersion = sc.properties["deps.fabric_loader"].toString()
 
         inputs.property("version", modVersion)
-        inputs.property("minecraft_version", minecraftVersion)
+        inputs.property("minecraft_version", minecraftCompat)
         inputs.property("loader_version", loaderVersion)
 
         filesMatching("fabric.mod.json") {
             expand(
                 "version" to modVersion,
-                "minecraft_version" to minecraftVersion,
+                "minecraft_version" to minecraftCompat,
                 "loader_version" to loaderVersion
             )
+        }
+
+        val logo = rootProject.file("cbots-logo.webp")
+        if (logo.exists()) {
+            from(logo) {
+                into("assets/cbots")
+                rename { "cbots-logo.webp" }
+            }
         }
 
         val mixinJava = "JAVA_${requiredJava.majorVersion}"

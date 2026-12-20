@@ -12,7 +12,7 @@ public static void setSprint(CbotPlayer bot, boolean sprint)
 
 | Method | Description |
 | --- | --- |
-| `rotate(bot, yaw, pitch)` | Sets yaw, pitch, head yaw and body yaw immediately. |
+| `rotate(bot, yaw, pitch)` | Sets yaw, pitch, head yaw and body yaw immediately. Yaw is wrapped to `-180..180`, pitch is clamped to `-90..90`; non-finite values throw `IllegalArgumentException`. |
 | `jump(bot)` | Holds the jump input for a few ticks (like tapping jump). |
 | `walk(bot, direction, ticks)` | Starts walking. `ticks <= 0` walks until stopped. |
 | `stopWalking(bot)` | Clears movement input immediately. |

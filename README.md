@@ -1,6 +1,6 @@
 # CBots
 
-Server-side fake players for Minecraft **1.21.11 – 26.4.1** (Fabric), working both on dedicated
+Server-side fake players for Minecraft **1.21.11 – 26.4.1** (Fabric; 26.1 jar covers 26.1–26.1.2, 26.4 jar covers 26.4–26.4.1), working both on dedicated
 servers and in singleplayer integrated servers. Bots are real `ServerPlayer` entities
 without a network connection: health, hunger, inventory, fall damage, knockback, death drops, mace
 smash and spear kinetic damage. Every outbound packet is discarded, so they stay lightweight.
@@ -23,8 +23,9 @@ series is spawned by appending `1`, `2`, ... to the name:
 ```
 
 Series spawns — both `spawn <name> <count>` and `mass-spawn <name> <count>` — give every bot a
-random horizontal offset of up to the configured `mass-spawn-offset` (default `0.1` blocks) so a
-large group does not end up as one stacked pile. `mass-spawn` also reports the offset in chat:
+random horizontal offset of up to the configured `mass-spawn-offset` (default `0.1` blocks, maximum
+`10`) so a large group does not end up as one stacked pile. `mass-spawn` also reports the offset in
+chat. `count` is limited to `1000` bots per command.
 
 ```text
 /cbot mass-spawn bot_ 10
@@ -48,6 +49,7 @@ Set the offset to `0` with `/cbot settings mass-spawn-offset 0` to spawn a serie
 /cbot settings load-skins <true|false>
 /cbot settings spawns-per-tick <count>
 /cbot settings mass-spawn-offset <blocks>
+/cbot settings use-release-ticks <ticks>
 ```
 
 Settings are stored per world in `<world>/cbots-settings.json` and created with defaults on the
@@ -61,8 +63,11 @@ first start of that world:
   skips the HTTP requests entirely.
 - `spawns-per-tick` (default `10`) — how many queued bots are placed per server tick. Lower
   values are gentler on the server, higher values make large groups appear faster.
-- `mass-spawn-offset` (default `0.1`) — maximum random horizontal offset in blocks for each bot
-  spawned with `/cbot mass-spawn`. Set it to `0` to spawn the whole group on one spot.
+- `mass-spawn-offset` (default `0.1`, max `10`) — maximum random horizontal offset in blocks for
+  each bot spawned with `/cbot mass-spawn`. Set it to `0` to spawn the whole group on one spot.
+- `use-release-ticks` (default `60`, `0` disables auto-release) — how many ticks the bot holds a
+  right-click item before releasing it (for example to fire a bow or lower a shield). Items that
+  finish using earlier, such as food, stop on their own.
 
 ### Attack / use
 
@@ -73,7 +78,8 @@ first start of that world:
 
 `attack` is a real left click from the bot's current look direction — no auto-aim and no movement.
 `smash` performs a mace smash. `use` is a right click and works with food, potions, bows, shields,
-blocks and other usable items.
+blocks and other usable items. Hold items are released automatically after `use-release-ticks`
+ticks, so bows fire and shields lower unless the setting is `0`.
 
 ### Movement
 
@@ -147,7 +153,7 @@ give SpearBot minecraft:diamond_spear
 
 ## Anonymous stats
 
-The mod sends a small anonymous heartbeat to `https://stats.stepan1411.site` every 30 seconds:
+The mod sends a small anonymous heartbeat to `https://stats.stepan1411.site` every 10 seconds:
 server type (dedicated/singleplayer), online players, online bots and max players. An
 installation id stored in `config/cbots-stats-id.txt` is sent as well. No server name, address,
 player names or other identifying data is transmitted. On shutdown an `online=false` heartbeat
@@ -168,7 +174,7 @@ reference.
 
 ## Requirements
 
-- Minecraft 1.21.11, 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4 or 26.4.1
+- Minecraft 1.21.11, 26.1–26.1.2, 26.2, 26.3 or 26.4–26.4.1
 - Fabric Loader
 - Fabric API
 - Java 21 for 1.21.11, Java 25 for 26.x (Gradle selects the toolchain per version)
@@ -180,7 +186,7 @@ supported Minecraft version. Build one version with its project path:
 
 ```text
 gradlew :1.21.11:build
-gradlew :26.4.1:build
+gradlew :26.4:build
 ```
 
 Build every supported version at once:
@@ -189,9 +195,18 @@ Build every supported version at once:
 gradlew chiseledBuild
 ```
 
-Run a specific version's client or server with `:1.21.11:runClient`, `:26.4.1:runServer`, etc.
+Or use the Windows helper, which does the same:
+
+```text
+build-all.bat
+```
+
+Run a specific version's client or server with `:1.21.11:runClient`, `:26.4:runServer`, etc.
 The active version for IDE work and a bare `gradlew build` is set on the
 `stonecutter active "26.3"` line in `stonecutter.gradle.kts`.
 
-Bots are saved like normal players and disconnect one second after death. Kinetic spear damage
-needs speed above the spear's threshold — sprint toward the target and keep it in range.
+Bots are saved like normal players to the world's `playerdata` when they disconnect. Spawning a
+bot with an existing name loads that saved data first (inventory, health, food, effects, and other
+player data), then places the bot at the requested spawn position and rotation. Without saved data
+a fresh survival bot is created. Bots disconnect one second after death. Kinetic spear damage needs
+speed above the spear's threshold — sprint toward the target and keep it in range.

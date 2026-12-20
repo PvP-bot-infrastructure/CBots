@@ -58,6 +58,7 @@ class Protector:
 
     def __init__(self) -> None:
         self.fragments: list[str] = []
+        self.restored: set[int] = set()
 
     def put(self, fragment: str) -> str:
         index = len(self.fragments)
@@ -68,6 +69,7 @@ class Protector:
         def replace(match: re.Match[str]) -> str:
             index = int(match.group(1))
             if 0 <= index < len(self.fragments):
+                self.restored.add(index)
                 return self.fragments[index]
             return match.group(0)
 
@@ -76,6 +78,13 @@ class Protector:
         while previous != text:
             previous = text
             text = PLACEHOLDER.sub(replace, text)
+        missing = [
+            "{{CB%d}}" % index
+            for index in range(len(self.fragments))
+            if index not in self.restored
+        ]
+        if missing:
+            raise ValueError("translation lost protected fragments: " + ", ".join(missing))
         return text
 
 
@@ -108,8 +117,23 @@ def protect(text: str, section: str, lang: str) -> tuple[str, Protector]:
     text = INLINE_CODE.sub(lambda m: protector.put(m.group(0)), text)
 
     def link(match: re.Match[str]) -> str:
-        target = localize_link(match.group(1), section, lang)
-        return "](" + protector.put(target) + ")"
+        inner = match.group(1)
+        stripped = inner.strip()
+        leading = inner[: len(inner) - len(inner.lstrip())]
+        trailing = inner[len(inner.rstrip()) :]
+        if stripped.startswith("<") and ">" in stripped:
+            end = stripped.index(">") + 1
+            target = stripped[1 : end - 1]
+            rest = stripped[end:]
+            localized = localize_link(target, section, lang)
+            protected = "<" + protector.put(localized) + ">"
+        else:
+            parts = stripped.split(None, 1)
+            target = parts[0] if parts else ""
+            rest = stripped[len(target) :]
+            localized = localize_link(target, section, lang)
+            protected = protector.put(localized) if target else target
+        return "](" + leading + protected + rest + trailing + ")"
 
     text = LINK_TARGET.sub(link, text)
     text = BARE_URL.sub(lambda m: protector.put(m.group(0)), text)
@@ -141,9 +165,13 @@ class Translator:
 
         chunks = split_chunks(text, MAX_CHARS)
         translated: list[str] = []
-        for chunk in chunks:
-            translated.append(self._translate_chunk(chunk, lang))
-        return "\n\n".join(translated)
+        for chunk, separator in chunks:
+            if chunk.strip():
+                translated.append(self._translate_chunk(chunk, lang))
+            else:
+                translated.append(chunk)
+            translated.append(separator)
+        return "".join(translated)
 
     def _translate_chunk(self, text: str, lang: str) -> str:
         params = {
@@ -191,24 +219,62 @@ class RateLimited(Exception):
     pass
 
 
-def split_chunks(text: str, limit: int) -> list[str]:
-    """Split on blank lines so placeholders and Markdown blocks stay intact."""
+def _hard_split_units(text: str, limit: int) -> list[tuple[str, str]]:
+    pieces: list[tuple[str, str]] = []
+    start = 0
+    length = len(text)
+    while length - start > limit:
+        cut = start + limit
+        for match in PLACEHOLDER.finditer(text, start):
+            if match.start() < cut < match.end():
+                cut = match.start() if match.start() > start else match.end()
+                break
+        if cut <= start:
+            cut = start + limit
+        pieces.append((text[start:cut], ""))
+        start = cut
+    pieces.append((text[start:], ""))
+    return pieces
+
+
+def _split_units(text: str, limit: int) -> list[tuple[str, str]]:
     if len(text) <= limit:
-        return [text]
+        return [(text, "")]
+    for separator in ("\n\n", "\n", " "):
+        if separator in text:
+            parts = text.split(separator)
+            units: list[tuple[str, str]] = []
+            for index, part in enumerate(parts):
+                part_sep = separator if index < len(parts) - 1 else ""
+                if len(part) > limit:
+                    sub = _split_units(part, limit)
+                    last_body, last_sep = sub[-1]
+                    sub[-1] = (last_body, last_sep + part_sep)
+                    units.extend(sub)
+                else:
+                    units.append((part, part_sep))
+            return units
+    return _hard_split_units(text, limit)
 
-    chunks: list[str] = []
-    current: list[str] = []
 
-    for block in text.split("\n\n"):
-        candidate = "\n\n".join(current + [block])
-        if current and len(candidate) > limit:
-            chunks.append("\n\n".join(current))
-            current = [block]
+def split_chunks(text: str, limit: int) -> list[tuple[str, str]]:
+    """Split into chunks no larger than limit plus the separators that follow them."""
+    if not text:
+        return [("", "")]
+    chunks: list[tuple[str, str]] = []
+    current_body: str | None = None
+    current_sep = ""
+    for body, separator in _split_units(text, limit):
+        if current_body is None:
+            current_body, current_sep = body, separator
+        elif len(current_body) + len(current_sep) + len(body) <= limit:
+            current_body = current_body + current_sep + body
+            current_sep = separator
         else:
-            current.append(block)
-
-    if current:
-        chunks.append("\n\n".join(current))
+            chunks.append((current_body, current_sep))
+            current_body, current_sep = body, separator
+    if current_body is not None:
+        chunks.append((current_body, current_sep))
     return chunks
 
 

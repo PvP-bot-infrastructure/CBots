@@ -6,8 +6,10 @@ import java.io.IOException;
 import java.io.Reader;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.storage.LevelResource;
@@ -23,6 +25,9 @@ public final class CbotsSettings {
 
     public static final int DEFAULT_SPAWNS_PER_TICK = 10;
     public static final double DEFAULT_MASS_SPAWN_OFFSET = 0.1D;
+    public static final double MAX_MASS_SPAWN_OFFSET = 10.0D;
+    public static final int DEFAULT_USE_RELEASE_TICKS = 60;
+    public static final int MAX_USE_RELEASE_TICKS = 72000;
 
     private static final String FILE_NAME = "cbots-settings.json";
     private static volatile CbotsSettings instance;
@@ -32,6 +37,7 @@ public final class CbotsSettings {
     private boolean loadSkins = true;
     private int spawnsPerTick = DEFAULT_SPAWNS_PER_TICK;
     private double massSpawnOffset = DEFAULT_MASS_SPAWN_OFFSET;
+    private int useReleaseTicks = DEFAULT_USE_RELEASE_TICKS;
 
     private CbotsSettings() {
     }
@@ -46,9 +52,9 @@ public final class CbotsSettings {
         CbotsSettings settings = load(path(server));
         instance = settings;
         Cbots.LOGGER.info("CBots settings loaded from {}: locatorBar={}, loadSkins={}, "
-                        + "spawnsPerTick={}, massSpawnOffset={}",
+                        + "spawnsPerTick={}, massSpawnOffset={}, useReleaseTicks={}",
                 path(server), settings.locatorBar, settings.loadSkins,
-                settings.spawnsPerTick, settings.massSpawnOffset);
+                settings.spawnsPerTick, settings.massSpawnOffset, settings.useReleaseTicks);
     }
 
     private static void onServerStopped() {
@@ -105,8 +111,23 @@ public final class CbotsSettings {
         save();
     }
 
+    public int getUseReleaseTicks() {
+        return useReleaseTicks;
+    }
+
+    public void setUseReleaseTicks(int useReleaseTicks) {
+        this.useReleaseTicks = clampUseReleaseTicks(useReleaseTicks);
+        save();
+    }
+
     private static double validOffset(double value) {
-        return Double.isFinite(value) && value >= 0.0D ? value : DEFAULT_MASS_SPAWN_OFFSET;
+        return Double.isFinite(value) && value >= 0.0D
+                ? Math.min(value, MAX_MASS_SPAWN_OFFSET)
+                : DEFAULT_MASS_SPAWN_OFFSET;
+    }
+
+    private static int clampUseReleaseTicks(int value) {
+        return Math.max(0, Math.min(value, MAX_USE_RELEASE_TICKS));
     }
 
     private static Path path(MinecraftServer server) {
@@ -139,9 +160,13 @@ public final class CbotsSettings {
             if (json.has("massSpawnOffset")) {
                 settings.massSpawnOffset = validOffset(json.get("massSpawnOffset").getAsDouble());
             }
+            if (json.has("useReleaseTicks")) {
+                settings.useReleaseTicks = clampUseReleaseTicks(json.get("useReleaseTicks").getAsInt());
+            }
         } catch (Exception exception) {
             Cbots.LOGGER.warn("Failed to read CBots settings from {}; using defaults: {}",
                     path, exception.getMessage());
+            settings.save();
         }
 
         return settings;
@@ -158,15 +183,32 @@ public final class CbotsSettings {
         json.addProperty("loadSkins", loadSkins);
         json.addProperty("spawnsPerTick", spawnsPerTick);
         json.addProperty("massSpawnOffset", massSpawnOffset);
+        json.addProperty("useReleaseTicks", useReleaseTicks);
 
+        Path temp = null;
         try {
             Files.createDirectories(path.getParent());
-            try (Writer writer = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
+            temp = Files.createTempFile(path.getParent(), FILE_NAME, ".tmp");
+            try (Writer writer = Files.newBufferedWriter(temp, StandardCharsets.UTF_8)) {
                 writer.write(json.toString());
                 writer.write(System.lineSeparator());
             }
+            try {
+                Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException exception) {
+                Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING);
+            }
+            temp = null;
         } catch (IOException exception) {
             Cbots.LOGGER.warn("Failed to save CBots settings to {}: {}", path, exception.getMessage());
+        } finally {
+            if (temp != null) {
+                try {
+                    Files.deleteIfExists(temp);
+                } catch (IOException ignored) {
+                    // Best-effort cleanup of the temporary settings file.
+                }
+            }
         }
     }
 }

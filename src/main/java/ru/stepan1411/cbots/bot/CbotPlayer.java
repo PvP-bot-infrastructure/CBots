@@ -8,6 +8,7 @@ import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stat;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
@@ -28,6 +29,7 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import ru.stepan1411.cbots.mixin.LivingEntityAccessor;
+import ru.stepan1411.cbots.settings.CbotsSettings;
 
 /**
  * A real {@link ServerPlayer} that is ticked without a network connection.
@@ -85,6 +87,7 @@ public final class CbotPlayer extends ServerPlayer {
     private ActionMode useMode = ActionMode.STOP;
     private int useIntervalTicks = 20;
     private int useTimer;
+    private int useTicksHeld;
     private Vec3 lastMove = Vec3.ZERO;
 
     public CbotPlayer(MinecraftServer server, ServerLevel level, GameProfile profile) {
@@ -162,6 +165,7 @@ public final class CbotPlayer extends ServerPlayer {
             ItemStack held = this.getItemInHand(this.getUsedItemHand());
             if (used.isEmpty() || !ItemStack.isSameItemSameComponents(used, held)) {
                 this.stopUsingItem();
+                this.useTicksHeld = 0;
             }
         }
 
@@ -219,11 +223,15 @@ public final class CbotPlayer extends ServerPlayer {
 
         switch (this.attackMode) {
             case ONCE -> this.attackMode = ActionMode.STOP;
-            case INTERVAL -> this.attackTimer = this.attackIntervalTicks;
+            case INTERVAL -> this.attackTimer = Math.max(0, this.attackIntervalTicks - 1);
             case CONSTANTLY -> this.attackTimer = 0;
             case STOP -> {
             }
         }
+    }
+
+    private boolean canPerformAction() {
+        return !this.isRemoved() && !this.isDeadOrDying() && !this.isSpectator();
     }
 
     /**
@@ -231,6 +239,9 @@ public final class CbotPlayer extends ServerPlayer {
      * server-side checks from {@code handleAttack}, then send the punch swing.
      */
     private void pressLeftClick() {
+        if (!this.canPerformAction()) {
+            return;
+        }
         ItemStack mainHand = this.getMainHandItem();
 
         if (!mainHand.isItemEnabled(this.level().enabledFeatures())) {
@@ -316,7 +327,18 @@ public final class CbotPlayer extends ServerPlayer {
     }
 
     private void tickUse() {
-        if (this.useMode == ActionMode.STOP || this.isUsingItem()) {
+        if (this.isUsingItem()) {
+            this.useTicksHeld++;
+            int releaseTicks = CbotsSettings.get().getUseReleaseTicks();
+            if (releaseTicks > 0 && this.useTicksHeld >= releaseTicks) {
+                this.useTicksHeld = 0;
+                this.releaseUsingItem();
+            }
+            return;
+        }
+
+        this.useTicksHeld = 0;
+        if (this.useMode == ActionMode.STOP) {
             return;
         }
 
@@ -329,9 +351,9 @@ public final class CbotPlayer extends ServerPlayer {
 
         switch (this.useMode) {
             case ONCE -> this.useMode = ActionMode.STOP;
-            case INTERVAL -> this.useTimer = this.useIntervalTicks;
+            case INTERVAL -> this.useTimer = Math.max(0, this.useIntervalTicks - 1);
             // Holding right click in vanilla repeats use every 4 ticks (rightClickDelay).
-            case CONSTANTLY -> this.useTimer = 4;
+            case CONSTANTLY -> this.useTimer = 3;
             case STOP -> {
             }
         }
@@ -342,6 +364,9 @@ public final class CbotPlayer extends ServerPlayer {
      * corresponding {@code handleUseItemOn}/{@code handleInteract}/{@code handleUseItem} handlers.
      */
     private void pressRightClick() {
+        if (!this.canPerformAction()) {
+            return;
+        }
         InteractionHand hand = InteractionHand.MAIN_HAND;
         ItemStack stack = this.getMainHandItem();
 
@@ -465,14 +490,6 @@ public final class CbotPlayer extends ServerPlayer {
     }
 
     @Override
-    public boolean hurtServer(ServerLevel level, DamageSource source, float amount) {
-        // Bots are normal survival players: no client-related invulnerability, no creative flags.
-        this.setPermanentlyInvulnerable(false);
-        this.getAbilities().invulnerable = false;
-        return super.hurtServer(level, source, amount);
-    }
-
-    @Override
     public boolean canHarmPlayer(Player player) {
         // Bots are damageable even when the PvP game rule is disabled.
         return true;
@@ -516,16 +533,25 @@ public final class CbotPlayer extends ServerPlayer {
     }
 
     public void rotate(float yaw, float pitch) {
-        this.setYRot(yaw);
-        this.setXRot(pitch);
-        this.setYHeadRot(yaw);
-        this.setYBodyRot(yaw);
+        if (!Float.isFinite(yaw) || !Float.isFinite(pitch)) {
+            throw new IllegalArgumentException("Yaw and pitch must be finite.");
+        }
+        float wrappedYaw = Mth.wrapDegrees(yaw);
+        float clampedPitch = Math.max(-90.0F, Math.min(90.0F, pitch));
+        this.setYRot(wrappedYaw);
+        this.setXRot(clampedPitch);
+        this.setYHeadRot(wrappedYaw);
+        this.setYBodyRot(wrappedYaw);
     }
 
     public void selectSlot(int slot) {
+        if (slot < 0 || slot > 8) {
+            throw new IllegalArgumentException("Slot must be between 0 and 8.");
+        }
         // Mirrors the vanilla client: switching the held slot cancels item use.
         if (this.getInventory().getSelectedSlot() != slot) {
             this.stopUsingItem();
+            this.useTicksHeld = 0;
         }
         this.getInventory().setSelectedSlot(slot);
     }
@@ -543,6 +569,7 @@ public final class CbotPlayer extends ServerPlayer {
         this.setItemInHand(InteractionHand.OFF_HAND, this.getItemInHand(InteractionHand.MAIN_HAND));
         this.setItemInHand(InteractionHand.MAIN_HAND, offHand);
         this.stopUsingItem();
+        this.useTicksHeld = 0;
         this.applyEquipmentChanges();
     }
 
@@ -561,20 +588,24 @@ public final class CbotPlayer extends ServerPlayer {
      * Performs one left click immediately, outside the normal attack-mode tick.
      */
     public void attackNow() {
-        this.pressLeftClick();
+        if (this.canPerformAction()) {
+            this.pressLeftClick();
+        }
     }
 
     /**
      * Performs one right click immediately, outside the normal use-mode tick.
      */
     public void useNow() {
-        if (!this.isUsingItem()) {
+        if (this.canPerformAction() && !this.isUsingItem()) {
             this.pressRightClick();
         }
     }
 
     public void dropItem(boolean wholeStack) {
-        this.drop(wholeStack);
+        if (this.canPerformAction()) {
+            this.drop(wholeStack);
+        }
     }
 
     public void setAttackMode(ActionMode mode, float intervalSeconds) {
@@ -592,6 +623,7 @@ public final class CbotPlayer extends ServerPlayer {
             this.useIntervalTicks = Math.max(1, Math.round(intervalSeconds * 20.0F));
         } else if (mode == ActionMode.STOP) {
             this.stopUsingItem();
+            this.useTicksHeld = 0;
         }
     }
 
@@ -601,6 +633,9 @@ public final class CbotPlayer extends ServerPlayer {
      * the same as a real smash from five blocks of fall distance.
      */
     public boolean trySmashAttack() {
+        if (!this.canPerformAction()) {
+            return false;
+        }
         ItemStack mainHand = this.getMainHandItem();
         if (!(mainHand.getItem() instanceof MaceItem)) {
             return false;
