@@ -7,8 +7,13 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-all-versions:
+  build:
+    name: CBots ${{ matrix.version }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['1.21.11', '26.1', '26.2', '26.3', '26.4']
 
     steps:
       - name: Checkout
@@ -35,16 +40,16 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build all Minecraft versions
+      - name: Build Minecraft ${{ matrix.version }}
         run: |
           chmod +x gradlew
-          ./gradlew chiseledBuild --no-daemon --stacktrace
+          ./gradlew :${{ matrix.version }}:build --no-daemon --stacktrace
 
-      - name: Upload built jars
+      - name: Upload CBots ${{ matrix.version }} jar
         uses: actions/upload-artifact@v4
         with:
-          name: cbots-jars
+          name: cbots-${{ matrix.version }}
           path: |
-            versions/*/build/libs/cbots-fabric-*.jar
-            !versions/*/build/libs/*-sources.jar
+            versions/${{ matrix.version }}/build/libs/cbots-fabric-*.jar
+            !versions/${{ matrix.version }}/build/libs/*-sources.jar
           if-no-files-found: error
