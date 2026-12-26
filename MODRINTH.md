@@ -1,5 +1,13 @@
 # CBots — Fake Players for Your Server
 
+<a href="https://wsrv.nl/?url=stepan1411.site/cbots-banner.webp">
+  <img src="https://wsrv.nl/?url=stepan1411.site/cbots-banner.webp&w=1200" alt="CBots banner" width="1200" />
+</a>
+
+<a href="https://wsrv.nl/?url=stepan1411.site/cbots-logo.webp">
+  <img src="https://wsrv.nl/?url=stepan1411.site/cbots-logo.webp&w=160" alt="CBots logo" width="160" />
+</a>
+
 CBots adds **fake players** to your Minecraft server.
 
 They are real player entities as far as the server and other mods are concerned, but they have no game client and **no AI**. They do not think, walk around, aim, attack, or fight on their own. They are an empty shell that waits for you — or another mod — to tell them what to do.
