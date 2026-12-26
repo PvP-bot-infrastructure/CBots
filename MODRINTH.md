@@ -1,13 +1,12 @@
 # CBots — Fake Players for Your Server
 
 <p align="center">
-  <a href="https://stepan1411.site/cbots-docs"><img src="https://wsrv.nl/?url=https%3A%2F%2Fimg.shields.io%2Fbadge%2FRead_Documentation-2ee6c4%3Fstyle%3Dfor-the-badge%26logo%3Dreadthedocs%26logoColor%3Dwhite" alt="Read Documentation"></a>
-  <a href="https://github.com/PvP-bot-infrastructure/CBots"><img src="https://wsrv.nl/?url=https%3A%2F%2Fimg.shields.io%2Fbadge%2FSource_Code-181717%3Fstyle%3Dfor-the-badge%26logo%3Dgithub%26logoColor%3Dwhite" alt="Source Code"></a>
-  <a href="https://modrinth.com/project/cbots"><img src="https://wsrv.nl/?url=https%3A%2F%2Fimg.shields.io%2Fbadge%2FModrinth-00AF5C%3Fstyle%3Dfor-the-badge%26logo%3Dmodrinth%26logoColor%3Dwhite" alt="Modrinth"></a>
-  <a href="https://stepan1411.site/statistics#cbots"><img src="https://wsrv.nl/?url=https%3A%2F%2Fimg.shields.io%2Fbadge%2FStatistics-2ee6c4%3Fstyle%3Dfor-the-badge%26logo%3Dgrafana%26logoColor%3Dwhite" alt="Statistics"></a>
-  <a href="https://discord.com/invite/89dgfsCby3"><img src="https://wsrv.nl/?url=https%3A%2F%2Fimg.shields.io%2Fbadge%2FDiscord-5865F2%3Fstyle%3Dfor-the-badge%26logo%3Ddiscord%26logoColor%3Dwhite" alt="Discord"></a>
+  <a href="https://stepan1411.site/cbots-docs"><img height="56" src="https://wsrv.nl/?url=https%3A%2F%2Fcdn.jsdelivr.net%2Fnpm%2F%40intergrav%2Fdevins-badges%403%2Fassets%2Fcozy%2Fdocumentation%2Freadthedocs_vector.svg&h=56" alt="Read the Documentation"></a>
+  <a href="https://github.com/PvP-bot-infrastructure/CBots"><img height="56" src="https://wsrv.nl/?url=https%3A%2F%2Fcdn.jsdelivr.net%2Fnpm%2F%40intergrav%2Fdevins-badges%403%2Fassets%2Fcozy%2Favailable%2Fgithub_vector.svg&h=56" alt="GitHub"></a>
+  <a href="https://modrinth.com/project/cbots"><img height="56" src="https://wsrv.nl/?url=https%3A%2F%2Fcdn.jsdelivr.net%2Fnpm%2F%40intergrav%2Fdevins-badges%403%2Fassets%2Fcozy%2Favailable%2Fmodrinth_vector.svg&h=56" alt="Modrinth"></a>
+  <a href="https://stepan1411.site/statistics#cbots"><img height="56" src="https://wsrv.nl/?url=https%3A%2F%2Fcdn.jsdelivr.net%2Fnpm%2F%40intergrav%2Fdevins-badges%403%2Fassets%2Fcozy%2Fdocumentation%2Fwebsite_vector.svg&h=56" alt="Website"></a>
+  <a href="https://discord.com/invite/89dgfsCby3"><img height="56" src="https://wsrv.nl/?url=https%3A%2F%2Fcdn.jsdelivr.net%2Fnpm%2F%40intergrav%2Fdevins-badges%403%2Fassets%2Fcozy%2Fsocial%2Fdiscord-plural_vector.svg&h=56" alt="Discord"></a>
 </p>
-
 
 CBots adds **fake players** to your Minecraft server.
 
