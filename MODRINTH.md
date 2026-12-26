@@ -1,12 +1,13 @@
 # CBots — Fake Players for Your Server
 
-<a href="https://wsrv.nl/?url=stepan1411.site/cbots-banner.webp">
-  <img src="https://wsrv.nl/?url=stepan1411.site/cbots-banner.webp&w=1200" alt="CBots banner" width="1200" />
-</a>
+<p align="center">
+  <a href="https://stepan1411.site/cbots-docs"><img src="https://wsrv.nl/?url=https%3A%2F%2Fimg.shields.io%2Fbadge%2FRead_Documentation-2ee6c4%3Fstyle%3Dfor-the-badge%26logo%3Dreadthedocs%26logoColor%3Dwhite" alt="Read Documentation"></a>
+  <a href="https://github.com/PvP-bot-infrastructure/CBots"><img src="https://wsrv.nl/?url=https%3A%2F%2Fimg.shields.io%2Fbadge%2FSource_Code-181717%3Fstyle%3Dfor-the-badge%26logo%3Dgithub%26logoColor%3Dwhite" alt="Source Code"></a>
+  <a href="https://modrinth.com/project/cbots"><img src="https://wsrv.nl/?url=https%3A%2F%2Fimg.shields.io%2Fbadge%2FModrinth-00AF5C%3Fstyle%3Dfor-the-badge%26logo%3Dmodrinth%26logoColor%3Dwhite" alt="Modrinth"></a>
+  <a href="https://stepan1411.site/statistics#cbots"><img src="https://wsrv.nl/?url=https%3A%2F%2Fimg.shields.io%2Fbadge%2FStatistics-2ee6c4%3Fstyle%3Dfor-the-badge%26logo%3Dgrafana%26logoColor%3Dwhite" alt="Statistics"></a>
+  <a href="https://discord.com/invite/89dgfsCby3"><img src="https://wsrv.nl/?url=https%3A%2F%2Fimg.shields.io%2Fbadge%2FDiscord-5865F2%3Fstyle%3Dfor-the-badge%26logo%3Ddiscord%26logoColor%3Dwhite" alt="Discord"></a>
+</p>
 
-<a href="https://wsrv.nl/?url=stepan1411.site/cbots-logo.webp">
-  <img src="https://wsrv.nl/?url=stepan1411.site/cbots-logo.webp&w=160" alt="CBots logo" width="160" />
-</a>
 
 CBots adds **fake players** to your Minecraft server.
 
